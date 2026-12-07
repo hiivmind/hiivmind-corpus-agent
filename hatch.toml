@@ -1,0 +1,20 @@
+# The instance is not a package: its nodes, includes, tools and settings class are read from this directory. The wheel
+# is empty; installing the project installs its dependencies, from the checkouts and revisions pyproject.toml names.
+[build.targets.wheel]
+bypass-selection = true
+
+#================
+# Env: default
+#================
+# Development and live runs: every provider, the openai sign-in included, and the test tools.
+[envs.default]
+installer = "uv"
+path = ".venv"
+features = ["openai"]
+dependencies = ["pytest", "pytest-asyncio"]
+
+[envs.default.scripts]
+test = "pytest {args}"
+test-model = "pytest -m model {args}"
+job = "agent-core job instance.yaml {args}"
+session = "agent-core run instance.yaml {args}"
