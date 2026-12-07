@@ -67,6 +67,7 @@ The `embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings
 ```bash
 hatch run test -q                     # no model: the scripted backend
 hatch run test-model tests/model -q   # calls a model; costs money
+hatch run ruff:check                  # lint settings.py, tools/ and tests/
 ```
 
 `tests/test_language.py` checks that no file of the tree calls a node anything but a node, and that no procedure names an SDK.

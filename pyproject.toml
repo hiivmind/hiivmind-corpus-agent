@@ -37,6 +37,9 @@ override-dependencies = [
     "mountainash-settings @ git+ssh://git@github.com/mountainash-io/mountainash-settings.git@7a4b43bf4789b43a808ca1520012fc413d221e64",
 ]
 
+[tool.ruff]
+target-version = "py312"
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
