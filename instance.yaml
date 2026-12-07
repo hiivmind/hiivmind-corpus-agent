@@ -9,7 +9,6 @@ servers:
 settings:
   class: settings.CorpusSettings
   files: [config/base.yaml]
-  env_prefix: HIIVMIND_CORPUS_
 tools:
   corpus_ready: tools.corpus:corpus_ready
   index_is_v2: tools.corpus:index_is_v2

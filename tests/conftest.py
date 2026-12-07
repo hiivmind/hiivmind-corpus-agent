@@ -9,7 +9,7 @@ import agent_core
 from agent_core.contracts.events import ModelRequested, ToolReturned
 from agent_core.core.instance import load_instance
 from agent_core.core.registry import provider
-from agent_core.core.settings import load_settings
+from agent_core.core.settings import build_recipe, instance_class, retrieve
 
 from tests.corpus_fixture import Corpus, make_corpus
 from tests.helpers import ROOT
@@ -97,14 +97,19 @@ def instance():
 def load(instance):
     """`load(file, params=None)`: the settings of the instance with `file` layered over `config/base.yaml`."""
     def load(file: str, params: dict | None = None):
-        return load_settings(instance, [ROOT / "config" / "base.yaml", ROOT / file], params)
+        recipe = build_recipe(instance, [ROOT / "config" / "base.yaml", ROOT / file], params or {})
+        return retrieve(recipe, instance_class(instance))
     return load
 
 
-def _scripted(monkeypatch, corpus: Corpus, case: str | None, **tokens: str) -> None:
-    """The environment of a scripted run: the stand-in `gh`, and the scripts of `case` as the backend's `SCRIPTS` setting."""
-    for name, value in {**corpus.environment(), "AGENT_CORE_SCRIPTED_SCRIPTS": str(corpus.scripts(case, **tokens))}.items():
+def _scripted(monkeypatch, corpus: Corpus, case: str | None, **tokens: str) -> dict:
+    """A scripted run: the stand-in `gh` in the environment, and the scripts of `case` as the backend's `SCRIPTS` setting.
+    Returns the params to open with: a harness's settings capture the environment once per process (SET-7a). The variable
+    is set too, for a test that starts a process of its own."""
+    scripts = str(corpus.scripts(case, **tokens))
+    for name, value in {**corpus.environment(), "AGENT_CORE_SCRIPTED_SCRIPTS": scripts}.items():
         monkeypatch.setenv(name, value)
+    return {"SCRIPTS": scripts}
 
 
 def _open(corpus: Corpus, params: dict | None = None):
@@ -118,8 +123,8 @@ def run(_current, monkeypatch):
     """`await run(node, inputs, case=None, **tokens)`: one node of the instance, driven by `tests/scripts/<case or "ok">/<node>.json`
     filled with `tokens` too. A dict: `outcome` (the exit), `outputs`, `reason` and the harness's `detail` (`errors`, ...)."""
     async def run(node: str, inputs: dict, case: str | None = None, **tokens: str) -> dict:
-        _scripted(monkeypatch, _current["corpus"], case, **tokens)
-        async with _open(_current["corpus"]) as harness:
+        scripted = _scripted(monkeypatch, _current["corpus"], case, **tokens)
+        async with _open(_current["corpus"], scripted) as harness:
             outcome = await harness.nodes.run(node, inputs)
         return {"outcome": outcome.exit, "outputs": outcome.outputs, "reason": outcome.reason, **outcome.detail}
     return run
@@ -129,8 +134,8 @@ def run(_current, monkeypatch):
 def instructions(_current, monkeypatch):
     """`await instructions(node, inputs)`: the instructions the scripted backend was sent for the node: its filled procedure."""
     async def instructions(node: str, inputs: dict) -> str:
-        _scripted(monkeypatch, _current["corpus"], None)
-        async with _open(_current["corpus"]) as harness:
+        scripted = _scripted(monkeypatch, _current["corpus"], None)
+        async with _open(_current["corpus"], scripted) as harness:
             await harness.nodes.run(node, inputs)
             sent = [e for e in harness.events.record() if isinstance(e, ModelRequested)]
         return next(part.text for part in sent[0].parts if part.kind == "instructions")
@@ -144,8 +149,8 @@ def job(_current, monkeypatch):
     run it names."""
     async def job(case: str = "ok", resume: str | None = None, *, sequence: str = "refresh", params: dict | None = None):
         corpus: Corpus = _current["corpus"]
-        _scripted(monkeypatch, corpus, case)
-        async with _open(corpus, params) as harness:
+        scripted = _scripted(monkeypatch, corpus, case)
+        async with _open(corpus, {**scripted, **(params or {})}) as harness:
             try:
                 if resume:
                     return await harness.sequences.resume(resume)

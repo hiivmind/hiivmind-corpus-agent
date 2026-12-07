@@ -2,7 +2,7 @@ from pathlib import Path
 
 import agent_core
 import pytest
-from agent_core.core.settings import load_settings
+from agent_core.core.settings import build_recipe, instance_class, retrieve
 
 from tests.helpers import ROOT
 
@@ -29,9 +29,17 @@ def test_a_relative_corpus_path_is_absolute_under_the_working_directory(load, mo
 def test_a_param_overrides_the_settings_file(instance, tmp_path):   # SET-3, Review Focus 5: a scratch clone's file says PUSH: true
     file = tmp_path / "s.yaml"
     file.write_text(f"CORPUS_PATH: {tmp_path}\nCORPUS_REPO: a/b\nBRANCH_PREFIX: x\nPUSH: true\n")
-    assert load_settings(instance, [file]).PUSH is True
-    assert load_settings(instance, [file], {"PUSH": "false"}).PUSH is False
+    assert retrieve(build_recipe(instance, [file], {}), instance_class(instance)).PUSH is True
+    assert retrieve(build_recipe(instance, [file], {"PUSH": "false"}), instance_class(instance)).PUSH is False
     agent_core.open(INSTANCE_YAML, backend="scripted", settings=[file], params={"PUSH": "false"})   # `open` takes both
+
+
+def test_the_prefix_is_the_classs(instance, tmp_path, monkeypatch):                              # SET-2
+    assert "env_prefix" not in instance.settings
+    file = tmp_path / "c.yaml"
+    file.write_text("CORPUS_PATH: /x\nCORPUS_REPO: o/r\nBRANCH_PREFIX: b\n")
+    monkeypatch.setenv("HIIVMIND_CORPUS_PUSH", "false")
+    assert retrieve(build_recipe(instance, [file], {}), instance_class(instance)).PUSH is False
 
 
 def test_a_missing_setting_stops_the_run_before_it_starts_and_names_it(tmp_path):
