@@ -15,7 +15,9 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | `POLICY.md` | the policy: no force push, no history rewrite |
 | `tests/` | tests through the facade, on the scripted backend |
 
-`hiivmind-corpus-lib` and `hiivmind-agent-core` are checked out beside this repository; `pyproject.toml` takes both by path, so `uv sync` fails without them. They are installed editable: the instance runs whatever the two checkouts hold, on whichever branch they are, with no reinstall.
+`hiivmind-corpus-lib` and `hiivmind-agent-core` are checked out beside this repository; `pyproject.toml` takes both by path, so the environment cannot be built without them. They are installed editable: the instance runs whatever the two checkouts hold, on whichever branch they are, with no reinstall.
+
+[Hatch](https://hatch.pypa.io/) owns the environment ([hatch.toml](hatch.toml)): `default`, in `.venv`, built with uv, holds every provider (the `openai` extra included, for a run on a signed-in ChatGPT plan) and the test tools. Its scripts are `job`, `session`, `test` and `test-model`; `hatch run <script> ...` builds the environment the first time.
 
 ## Topology
 
@@ -28,8 +30,7 @@ The sequences are `refresh`, `status`, `enrich`, `migrate` and `graph-validate`.
 ## Run a sequence
 
 ```bash
-uv sync
-uv run agent-core job instance.yaml <sequence> --settings config/<corpus>.yaml [--param KEY=VALUE ...]
+hatch run job <sequence> --settings config/<corpus>.yaml [--param KEY=VALUE ...]
 ```
 
 - `--param` beats the environment (`HIIVMIND_CORPUS_<KEY>`), which beats the settings files.
@@ -39,7 +40,16 @@ uv run agent-core job instance.yaml <sequence> --settings config/<corpus>.yaml [
 - A run is recorded in `runs/<sequence>-<UTC start>-<id>/record.json`; `--resume <run id>` continues a crashed run.
 - Exit code: 0 when the sequence ends `done` or `stopped`, 1 when it ends `failed`, 2 when it could not start.
 
-Needs `git`, `npx`, `gh` when `PUSH` is true, the provider credential (`ANTHROPIC_API_KEY`) in the environment, and `AGENT_CORE_LANGGRAPH_MODEL`, which is required, in `provider:model` form with no default, for example `anthropic:claude-sonnet-5-5`. Without it the CLI exits 2.
+Needs `git`, `npx`, and `gh` when `PUSH` is true. The model and its credential are settings of the LangGraph backend: `AGENT_CORE_LANGGRAPH_MODEL` is required, in `provider:model` form with no default (for example `anthropic:claude-sonnet-5-5`), and `ANTHROPIC_API_KEY` is needed for an Anthropic model. For an OpenAI model on the ChatGPT plan, set `AGENT_CORE_LANGGRAPH_CREDENTIAL=account` instead of a key, after signing in once with `hatch run mountainash-auth-openai sign-in --application hiivmind-agent-core`; the token refreshes itself. Without a model or a credential the CLI exits 2. Give them in a settings file of your own rather than the shell, so that nothing has to be exported:
+
+```bash
+$ cat ~/.config/agent-core/live.env      # keep it outside the repository
+AGENT_CORE_LANGGRAPH_MODEL=anthropic:claude-sonnet-5-5
+ANTHROPIC_API_KEY=sk-ant-...
+$ hatch run session update-sources --settings config/polars.yaml --settings ~/.config/agent-core/live.env
+```
+
+Each settings class takes only its own keys, so `polars.yaml` and `live.env` can be given together. A run keeps its settings files and non-secret params in `runs/<id>/settings.json`, and `--resume <id>` reuses them. A value from a file or the environment stays as it was loaded for the whole run or session.
 
 ### Embeddings
 
@@ -47,7 +57,7 @@ The instance installs `hiivmind-corpus-lib[embeddings]`, so the `embed` node kee
 
 ```bash
 export FASTEMBED_CACHE_PATH=~/.cache/fastembed     # in the shell that runs the jobs
-uv run python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5')"
+hatch run python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5')"
 ```
 
 The `embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings.embed_chunks`) wait for a node that searches chunks.
@@ -55,11 +65,23 @@ The `embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings
 ## Tests
 
 ```bash
-uv run pytest -q                  # no model: the scripted backend
-uv run pytest tests/model -m model -q   # calls a model; costs money
+hatch run test -q                     # no model: the scripted backend
+hatch run test-model tests/model -q   # calls a model; costs money
 ```
 
 `tests/test_language.py` checks that no file of the tree calls a node anything but a node, and that no procedure names an SDK.
+
+## Live session from settings files
+
+Run on 2026-12-07, with `hiivmind-agent-core` and this repository on `sessions` (core `cedbc5d`, instance `8d6677b`, settings and sessions both built, not on `develop`), nothing exported (no `AGENT_CORE_*`, `ANTHROPIC_*` or `OPENAI_*` variable in the shell). `live.env` held `AGENT_CORE_LANGGRAPH_MODEL=openai:gpt-6-luna` and `AGENT_CORE_LANGGRAPH_CREDENTIAL=account`; the plan's token came from the sign-in kept by `mountainash-auth-openai`. The corpus was a fresh clone of `hiivmind-corpus-data` at `b56f6ce` in `~/agent-core-scratch/e1/`.
+
+```bash
+printf 'all\n' | hatch run session update-sources --settings config/polars.yaml \
+  --settings ~/.config/agent-core/live.env \
+  --param CORPUS_PATH=$HOME/agent-core-scratch/e1/hiivmind-corpus-data/hiivmind-corpus-polars
+```
+
+Session `session-20261207T055728Z-18abbb`: 2 min (05:57:35 to 05:59:35 UTC), status `ok`, exit 0. The node asked "Which sources should I update?", took `all`, ended `updated` after 18 model calls, and the session ended when its input closed. `runs/<id>/settings.json` holds the two files, made absolute, and the `CORPUS_PATH` param; `record.json`'s `settings_files` lists the same two. The source moved from `5075c53` to `bb50785`; the index went from 112 entries to 80: the 32 dropped are pages gone from `docs/source` upstream (the `polars-cloud` and `polars-on-premises` trees), and the pages still there were kept, stale where they changed. `config.yaml` came back with its keys in another order (`created_at`, `repo_owner`, `repo_name`) and its strings in double quotes. Nothing was committed or pushed.
 
 ## v0 runs
 

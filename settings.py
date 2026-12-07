@@ -4,9 +4,12 @@ from pathlib import Path
 
 from mountainash_settings import MountainAshBaseSettings
 from pydantic import field_validator
+from pydantic_settings import SettingsConfigDict
 
 
-class CorpusSettings(MountainAshBaseSettings):  # env prefix HIIVMIND_CORPUS_
+class CorpusSettings(MountainAshBaseSettings):
+    model_config = SettingsConfigDict(env_prefix="HIIVMIND_CORPUS_")
+
     CORPUS_PATH: Path        # the corpus root: the directory holding config.yaml
     CORPUS_REPO: str         # owner/name on GitHub; where the pull request goes
     BRANCH_PREFIX: str       # e.g. automated/corpus-refresh-polars

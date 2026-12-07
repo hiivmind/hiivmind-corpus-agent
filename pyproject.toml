@@ -13,6 +13,13 @@ dependencies = [
     "pyyaml",
 ]
 
+[project.optional-dependencies]
+openai = ["agent-core[openai]"]   # CREDENTIAL=account: a run on the signed-in ChatGPT plan
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio"]
 
@@ -21,6 +28,14 @@ agent-core = { path = "../hiivmind-agent-core", editable = true }
 agent-tools = { path = "../hiivmind-agent-core/packages/agent-tools", editable = true }
 hiivmind-corpus-lib = { path = "../hiivmind-corpus-lib", editable = true }
 mountainash-settings = { git = "ssh://git@github.com/mountainash-io/mountainash-settings.git", rev = "7a4b43bf4789b43a808ca1520012fc413d221e64" }
+mountainash-auth-openai = { git = "ssh://git@github.com/mountainash-io/mountainash-auth-openai.git", rev = "16b378a893b3560556592147ed87bc927b204c93" }
+
+[tool.uv]
+# mountainash-auth-openai names its siblings by path in its own sources; pin them here, as agent-core does.
+override-dependencies = [
+    "mountainash-auth-client @ git+ssh://git@github.com/mountainash-io/mountainash-auth-client.git@009d7ed51c17632e916f9530a7adcb4e4120788f",
+    "mountainash-settings @ git+ssh://git@github.com/mountainash-io/mountainash-settings.git@7a4b43bf4789b43a808ca1520012fc413d221e64",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
