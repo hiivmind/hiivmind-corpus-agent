@@ -39,7 +39,16 @@ uv run agent-core job instance.yaml <sequence> --settings config/<corpus>.yaml [
 - A run is recorded in `runs/<sequence>-<UTC start>-<id>/record.json`; `--resume <run id>` continues a crashed run.
 - Exit code: 0 when the sequence ends `done` or `stopped`, 1 when it ends `failed`, 2 when it could not start.
 
-Needs `git`, `npx`, `gh` when `PUSH` is true, the provider credential (`ANTHROPIC_API_KEY`) in the environment, and `AGENT_CORE_LANGGRAPH_MODEL`, which is required, in `provider:model` form with no default, for example `anthropic:claude-sonnet-5-5`. Without it the CLI exits 2.
+Needs `git`, `npx`, and `gh` when `PUSH` is true. The model and its key are settings of the LangGraph backend: `AGENT_CORE_LANGGRAPH_MODEL` is required, in `provider:model` form with no default (for example `anthropic:claude-sonnet-5-5`), and `ANTHROPIC_API_KEY` is needed for an Anthropic model. Without either the CLI exits 2. Give them in a settings file of your own rather than the shell, so that nothing has to be exported:
+
+```bash
+$ cat ~/.config/agent-core/live.env      # keep it outside the repository
+AGENT_CORE_LANGGRAPH_MODEL=anthropic:claude-sonnet-5-5
+ANTHROPIC_API_KEY=sk-ant-...
+$ uv run agent-core run instance.yaml update-sources --settings config/polars.yaml --settings ~/.config/agent-core/live.env
+```
+
+Each settings class takes only its own keys, so `polars.yaml` and `live.env` can be given together. A run keeps its settings files and non-secret params in `runs/<id>/settings.json`, and `--resume <id>` reuses them. A value from a file or the environment stays as it was loaded for the whole run or session.
 
 ### Embeddings
 
