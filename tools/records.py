@@ -19,14 +19,19 @@ def _root(settings) -> Path:
 
 
 def _plain(value):
-    """`value` as JSON: a timestamp stamped, a tuple a list."""
+    """`value` as JSON: a timestamp stamped, a tuple a list, a set a sorted list; any other value YAML's explicit tags
+    can give (`!!binary`, say) as its text, so the harness can always show the result."""
     if isinstance(value, datetime):
         return stamp(value)
     if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
+        return {str(k): _plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_plain(v) for v in value]
-    return value
+    if isinstance(value, (set, frozenset)):
+        return sorted((_plain(v) for v in value), key=str)
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
 
 
 def corpus_get(collection: str, key: str | list[str], settings) -> dict:

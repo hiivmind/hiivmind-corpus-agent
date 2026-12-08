@@ -2,6 +2,8 @@
 
 import json
 
+from hiivmind_corpus_lib.index import Entry
+
 from tests.test_tools import tools
 
 LINK = ["concept", "see-also", "lazy-api"]
@@ -54,3 +56,10 @@ async def test_validate_after_a_write(instance, corpus):
     assert checked["valid"] is False
     assert {"document": "graph", "rule": "dangling-concept", "severity": "error",
             "detail": "entry docs:a.md names concept `nope`, which graph.yaml lacks"} in checked["issues"]
+
+
+async def test_an_explicitly_tagged_yaml_value_in_a_record_is_given_as_json(instance, corpus):
+    corpus.add_entry(Entry(id="docs:tagged.md", source="docs", path="tagged.md", frontmatter={"flags": {"b", "a"}}))
+    found = await call(instance, corpus, "corpus_get", collection="index.entries", key="docs:tagged.md")
+    assert found["record"]["frontmatter"] == {"flags": ["a", "b"]}
+    json.dumps(await call(instance, corpus, "corpus_list", collection="index.entries"))
