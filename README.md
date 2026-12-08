@@ -70,7 +70,7 @@ hatch run test-model tests/model -q   # calls a model; costs money
 hatch run ruff:check                  # lint settings.py, tools/ and tests/
 ```
 
-CI runs `test` and `ruff:check` on each pull request, with `hiivmind-agent-core` and `hiivmind-corpus-lib` checked out beside this repository on `develop`.
+CI runs `test` and `ruff:check` on each pull request, with `hiivmind-agent-core` and `hiivmind-corpus-lib` checked out beside this repository: each on the branch of the same name as the pull request's when it has one, else on `develop`. A change made across the repositories goes on branches of one name.
 
 `tests/test_language.py` checks that no file of the tree calls a node anything but a node, and that no procedure names an SDK.
 

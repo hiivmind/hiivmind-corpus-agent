@@ -15,23 +15,39 @@ jobs:
     timeout-minutes: 30
     steps:
       # pyproject.toml takes hiivmind-agent-core and hiivmind-corpus-lib by path from beside this repository, so the
-      # three are checked out side by side; the two siblings on develop.
+      # three are checked out side by side. Each sibling is on the branch of the same name when it has one, so a change
+      # made across the repositories is tested together; otherwise on develop.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: hiivmind-corpus-agent
           persist-credentials: false
 
+      - name: Choose the siblings' branches
+        id: siblings
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          for repo in hiivmind-agent-core hiivmind-corpus-lib; do
+            if git ls-remote --exit-code --heads "https://github.com/hiivmind/$repo.git" "$BRANCH" >/dev/null; then
+              ref="$BRANCH"
+            else
+              ref=develop
+            fi
+            echo "$repo on $ref"
+            echo "$repo=$ref" >> "$GITHUB_OUTPUT"
+          done
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: hiivmind/hiivmind-agent-core
-          ref: develop
+          ref: ${{ steps.siblings.outputs.hiivmind-agent-core }}
           path: hiivmind-agent-core
           persist-credentials: false
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: hiivmind/hiivmind-corpus-lib
-          ref: develop
+          ref: ${{ steps.siblings.outputs.hiivmind-corpus-lib }}
           path: hiivmind-corpus-lib
           persist-credentials: false
 
