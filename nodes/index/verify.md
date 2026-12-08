@@ -1,5 +1,5 @@
 ---
-name: verify
+name: index/verify
 description: Check a sample of the summaries of the entries just re-scanned against their files, and replace a summary that does not describe its file, through set_summary.
 inputs:
   enriched_ids: the ids of the entries just re-scanned
@@ -18,7 +18,7 @@ context: none
 ---
 # Verify
 
-Checks a sample of the summaries the `scan` runs have just written against a preview of each file, and writes a new summary for each that does not describe its file. The summaries are written by `set_summary`; never edit `index.yaml`.
+Checks a sample of the summaries the `index/scan` runs have just written against a preview of each file, and writes a new summary for each that does not describe its file. The summaries are written by `set_summary`; never edit `index.yaml`.
 
 Corpus: {{settings.CORPUS_PATH}}.
 Entries: {{input.enriched_ids}}.

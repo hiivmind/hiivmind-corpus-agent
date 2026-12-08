@@ -1,5 +1,5 @@
 ---
-name: migrate
+name: index/migrate
 description: Migrate the v1 index (index.md and index-*.md) of the corpus named in the settings to index.yaml, every entry stale, and render it. The scans that follow write each entry's metadata.
 outputs:
   migrated: {type: integer}

@@ -1,5 +1,5 @@
 ---
-name: update-sources
+name: sources/update
 description: Update the sources of the corpus named in the settings, mark the index entries of changed files stale, add and remove entries, record the new commits and report what changed. Handles git sources only.
 inputs:
   sources: which sources to update, by id, or `all` for each source that is behind
@@ -27,7 +27,7 @@ context: none
 ---
 # Update sources
 
-Brings the index of one corpus up to date with its sources. It finds the sources that are behind, updates their working copies, writes what git says changed in each, and has `apply_source_update` mark the index entries of changed files stale, add an entry for each new file, remove the entry of each deleted file, and record the commit each source is now at. It does not read the changed files: the `scan` node writes the metadata of the stale entries afterwards. The sources are worked one after another.
+Brings the index of one corpus up to date with its sources. It finds the sources that are behind, updates their working copies, writes what git says changed in each, and has `apply_source_update` mark the index entries of changed files stale, add an entry for each new file, remove the entry of each deleted file, and record the commit each source is now at. It does not read the changed files: the `index/scan` node writes the metadata of the stale entries afterwards. The sources are worked one after another.
 
 Corpus: {{settings.CORPUS_PATH}}.
 Sources to update: {{input.sources}}.

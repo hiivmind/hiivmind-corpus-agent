@@ -7,8 +7,8 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | Path | What it holds |
 |---|---|
 | `instance.yaml` | the instance: backend, servers, settings class, and the tools `agent_core.open` registers through `harness.tools.register` |
-| `nodes/<name>.md` | one instruction file per node: `update-sources`, `scan`, `index`, `concepts`, `verify`, `embed`, `publish`, `checkout-sources`, `status`, `migrate`, `graph-validate`, `prepare-base`, `check-upstream` (13 nodes) |
-| `includes/` | the documents of `hiivmind-corpus-lib` (`embeddings.md`, `entry-metadata.md`, `freshness.md`, `graph.md`, `index-fields.md`) and the git procedures in `includes/sources/` (`git.md`, `upstream-head.md`), pulled in with `{{include includes/...}}` |
+| `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`), `graph/` (`assign-concepts`, `validate`), `embeddings/` (`embed`), `corpus/` (`report-status`): 13 nodes |
+| `includes/<module>/` | prose pulled in with `{{include includes/...}}`, in the same folders: the documents of `hiivmind-corpus-lib` (`index/fields.md`, `index/entry-metadata.md`, `sources/freshness.md`, `graph/schema.md`, `embeddings/patterns.md`) and the git procedures (`sources/git.md`, `sources/upstream-head.md`) |
 | `tools/corpus.py` | the 22 tools: thin functions over `Corpus` of `hiivmind-corpus-lib` (`hiivmind_corpus_lib`) |
 | `topology.yaml` | the nodes, the fragment `enrich-and-publish` and the sequences |
 | `settings.py`, `config/*.yaml` | the settings class and one settings file per corpus, over `config/base.yaml` |
@@ -21,11 +21,13 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 
 ## Topology
 
-The sequences are `refresh`, `status`, `enrich`, `migrate` and `graph-validate`. Checks make no model call: `graph-validate` checks that the corpus has a `graph.yaml`, `status` has no checks, and `refresh`, `enrich` and `migrate` hold theirs in their `-prepared` sequences.
+Folders are nouns, for what a node works on; nodes and sequences are verbs. A node's name carries its folder (`index/scan`); a sequence's does not.
 
-`refresh`, `enrich` and `migrate` start at the node `prepare-base`, which puts the corpus on its base branch, level with origin, and link to `refresh-prepared`, `enrich-prepared` and `migrate-prepared`: the core runs a sequence's checks before its start, so the checks of the `-prepared` sequence run on the prepared tree. `refresh-prepared` starts at `check-upstream`; `enrich-prepared` and `migrate-prepared` start at `checkout-sources`.
+The sequences are `refresh`, `report-status`, `enrich`, `migrate` and `validate-graph`. Checks make no model call: `validate-graph` checks that the corpus has a `graph.yaml`, `report-status` has no checks, and `refresh`, `enrich` and `migrate` hold theirs in their `-prepared` sequences.
 
-`refresh`, `enrich` and `migrate` end in the same tail, declared once as the fragment `enrich-and-publish`: `scan` fans out over the stale batches, then `index`, `concepts`, `verify`, `embed` and `publish`. Each of the three sequences names the fragment. `publish` is also named at sequence level in `refresh`, so a skipped `update-sources` still publishes.
+`refresh`, `enrich` and `migrate` start at the node `repo/prepare-base`, which puts the corpus on its base branch, level with origin, and link to `refresh-prepared`, `enrich-prepared` and `migrate-prepared`: the core runs a sequence's checks before its start, so the checks of the `-prepared` sequence run on the prepared tree. `refresh-prepared` starts at `sources/check-upstream`; `enrich-prepared` and `migrate-prepared` start at `sources/checkout`.
+
+`refresh`, `enrich` and `migrate` end in the same tail, declared once as the fragment `enrich-and-publish`: `index/scan` fans out over the stale batches, then `index/merge-scans`, `graph/assign-concepts`, `index/verify`, `embeddings/embed` and `repo/publish`. Each of the three sequences names the fragment. `repo/publish` is also named at sequence level in `refresh`, so a skipped `sources/update` still publishes.
 
 ## Run a sequence
 
@@ -46,21 +48,21 @@ Needs `git`, `npx`, and `gh` when `PUSH` is true. The model and its credential a
 $ cat ~/.config/agent-core/live.env      # keep it outside the repository
 AGENT_CORE_LANGGRAPH_MODEL=anthropic:claude-sonnet-5-5
 ANTHROPIC_API_KEY=sk-ant-...
-$ hatch run session update-sources --settings config/polars.yaml --settings ~/.config/agent-core/live.env
+$ hatch run session sources/update --settings config/polars.yaml --settings ~/.config/agent-core/live.env
 ```
 
 Each settings class takes only its own keys, so `polars.yaml` and `live.env` can be given together. A run keeps its settings files and non-secret params in `runs/<id>/settings.json`, and `--resume <id>` reuses them. A value from a file or the environment stays as it was loaded for the whole run or session.
 
 ### Embeddings
 
-The instance installs `hiivmind-corpus-lib[embeddings]`, so the `embed` node keeps a corpus's `index-embeddings.lance/` up to date and `status` computes the embeddings lag. A run never downloads the model: `embed` ends `no-model` until `BAAI/bge-small-en-v1.5` is in the fastembed cache. fastembed's default cache is `<tmp>/fastembed_cache`, which the system may clear. Use a lasting cache and fill it once:
+The instance installs `hiivmind-corpus-lib[embeddings]`, so the `embeddings/embed` node keeps a corpus's `index-embeddings.lance/` up to date and `corpus/report-status` computes the embeddings lag. A run never downloads the model: `embeddings/embed` ends `no-model` until `BAAI/bge-small-en-v1.5` is in the fastembed cache. fastembed's default cache is `<tmp>/fastembed_cache`, which the system may clear. Use a lasting cache and fill it once:
 
 ```bash
 export FASTEMBED_CACHE_PATH=~/.cache/fastembed     # in the shell that runs the jobs
 hatch run python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5')"
 ```
 
-The `embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings.embed_chunks`) wait for a node that searches chunks.
+The `embeddings/embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings.embed_chunks`) wait for a node that searches chunks.
 
 ## Tests
 
@@ -73,6 +75,8 @@ hatch run ruff:check                  # lint settings.py, tools/ and tests/
 CI runs `test` and `ruff:check` on each pull request, with `hiivmind-agent-core` and `hiivmind-corpus-lib` checked out beside this repository: each on the branch of the same name as the pull request's when it has one, else on `develop`. A change made across the repositories goes on branches of one name.
 
 `tests/test_language.py` checks that no file of the tree calls a node anything but a node, and that no procedure names an SDK.
+
+The records of runs below keep the names that nodes and sequences had when they ran. The folders and the names of *Layout* came on 2026-12-08: `update-sources` is now `sources/update`, `status` is `report-status` (the sequence) and `corpus/report-status` (the node), `graph-validate` is `validate-graph` and `graph/validate`, `index` is `index/merge-scans`, `concepts` is `graph/assign-concepts`.
 
 ## Live session from settings files
 

@@ -1,5 +1,5 @@
 ---
-name: concepts
+name: graph/assign-concepts
 description: Assign existing concepts of graph.yaml to the entries just re-scanned that have none, through set_concepts, and report groups that match no concept as candidates. Writes no new concept.
 inputs:
   enriched_ids: the ids of the entries just re-scanned
@@ -21,7 +21,7 @@ context: none
 ---
 # Concepts
 
-Assigns existing concepts to the entries the `scan` runs have just written. It never changes an entry's `category` or `section`, and it never writes a new concept: a group of entries that match no concept is reported as a candidate for a person to look at. The concepts are written by `set_concepts`; never edit `index.yaml`.
+Assigns existing concepts to the entries the `index/scan` runs have just written. It never changes an entry's `category` or `section`, and it never writes a new concept: a group of entries that match no concept is reported as a candidate for a person to look at. The concepts are written by `set_concepts`; never edit `index.yaml`.
 
 Corpus: {{settings.CORPUS_PATH}}.
 Entries: {{input.enriched_ids}}.
@@ -66,4 +66,4 @@ Repeat steps 5 and 6 for each target entry that has no concepts, one after anoth
 
 ## Reference
 
-{{include includes/graph.md}}
+{{include includes/graph/schema.md}}

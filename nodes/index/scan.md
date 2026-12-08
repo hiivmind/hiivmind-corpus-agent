@@ -1,5 +1,5 @@
 ---
-name: scan
+name: index/scan
 description: Read a batch of a source's files and write the index metadata of each (title, summary, tags, keywords and category). Changes no file.
 inputs:
   batch: "the batch to scan: `source`, the id of the source the files belong to, and `files`, the files to scan, as paths relative to the source's docs root"
@@ -31,7 +31,7 @@ Below, `<source>` is the batch's `source` and "the files" are its `files`, writt
 
 ## Steps
 
-1. {{include includes/entry-metadata.md}}
+1. {{include includes/index/entry-metadata.md}}
    Scan every file of the batch, each one on its own.
 2. CALL `locate_files` with `source` `<source>` and `files` the files. It returns one item for each path: `path`, `file` (the full path of the file to read) and `url`. If it returns an error, EXIT `failed` with output `reason` set to the error.
 3. For each item, in order, CALL `files__read_text_file` with its `file`. An item whose `file` is null, or whose file cannot be read (the call returned an error), is left out of the entries: do not make one up and do not try it again.

@@ -1,5 +1,5 @@
 ---
-name: checkout-sources
+name: sources/checkout
 description: Check out each git source of the corpus named in the settings at the commit its index was built at, so that the scans can read the files. Changes no index file.
 outputs:
   checkouts:
@@ -19,7 +19,7 @@ context: none
 ---
 # Check out sources
 
-Makes the working copy of each git source match the commit the index was built at, its `last_commit_sha`. The `scan` node reads each file from that working copy, which git does not keep in the corpus repository, so a fresh checkout of the corpus has none. The sources are worked one after another.
+Makes the working copy of each git source match the commit the index was built at, its `last_commit_sha`. The `index/scan` node reads each file from that working copy, which git does not keep in the corpus repository, so a fresh checkout of the corpus has none. The sources are worked one after another.
 
 Corpus: {{settings.CORPUS_PATH}}.
 

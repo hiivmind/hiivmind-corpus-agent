@@ -82,7 +82,7 @@ def assert_refreshed(corpus, ran, source: str, today: str) -> None:
 def test_the_fixture_corpus_is_refreshed_and_a_lost_commit_fails_its_source(corpus, run_job, today):
     first = run_job(corpus)
     assert_refreshed(corpus, first, "docs", today)
-    assert first.outcome("publish") == "committed" and first.record["summary"]["pr_url"] is None and gh_calls() == []
+    assert first.outcome("repo/publish") == "committed" and first.record["summary"]["pr_url"] is None and gh_calls() == []
 
     # The upstream's history is rewritten as a force-push would: one new root commit with the same files, and the old
     # commits, the one the corpus tracks among them, unreachable. The working copy of the source the first run left in the
@@ -106,7 +106,7 @@ def test_the_fixture_corpus_is_refreshed_and_a_lost_commit_fails_its_source(corp
     assert lost["id"] == "docs" and lost["status"] == "failed" and lost.get("error"), lost
     assert facts["update_errors"], "the run did not say that the source failed"
     # Its entries stay as they were, and nothing is committed.
-    assert second.outcome("publish") == "nothing-to-publish", second.why()
+    assert second.outcome("repo/publish") == "nothing-to-publish", second.why()
     assert corpus.git("branch", "--show-current") == "main" and corpus.git("status", "--porcelain") == ""
     entries = indexed(corpus)
     assert sorted(entries) == ["docs:a.md", "docs:b.md", "docs:c.md"] and not any(e["stale"] for e in entries.values())
@@ -115,7 +115,7 @@ def test_the_fixture_corpus_is_refreshed_and_a_lost_commit_fails_its_source(corp
 def test_the_same_nodes_refresh_a_second_corpus_and_its_pull_request_goes_where_the_parameter_says(corpus_second, run_job, today):
     ran = run_job(corpus_second, CORPUS_REPO="someone/other", PUSH="true")
     assert_refreshed(corpus_second, ran, "guide", today)
-    assert ran.outcome("publish") == "published", ran.why()
+    assert ran.outcome("repo/publish") == "published", ran.why()
     summary = ran.record["summary"]
     calls = gh_calls()
     created = [call for call in calls if call[:2] == ["pr", "create"]]

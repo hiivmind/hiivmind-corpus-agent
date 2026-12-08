@@ -1,5 +1,5 @@
 ---
-name: index
+name: index/merge-scans
 description: Merge the scans of this run into index.yaml through merge_scans. Reads no file and edits none by text.
 inputs:
   scans: the outputs of the scan runs that ended done, in the order of their batches (a fact; the tool reads it)
@@ -21,7 +21,7 @@ context: none
 ---
 # Index
 
-Merges the metadata the `scan` runs wrote into `index.yaml`. The merge is `merge_scans`, which reads the scans of this run itself: never pass it the scans, and never edit `index.yaml`. An entry whose batch failed, or whose file a scan did not return, is skipped with the reason and stays stale.
+Merges the metadata the `index/scan` runs wrote into `index.yaml`. The merge is `merge_scans`, which reads the scans of this run itself: never pass it the scans, and never edit `index.yaml`. An entry whose batch failed, or whose file a scan did not return, is skipped with the reason and stays stale.
 
 Corpus: {{settings.CORPUS_PATH}}.
 

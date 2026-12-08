@@ -1,104 +1,110 @@
 nodes:
-  - {name: update-sources, path: nodes/update-sources.md}
-  - {name: scan, path: nodes/scan.md}
-  - {name: index, path: nodes/index.md}
-  - {name: concepts, path: nodes/concepts.md}
-  - {name: verify, path: nodes/verify.md}
-  - {name: embed, path: nodes/embed.md}
-  - {name: publish, path: nodes/publish.md}
-  - {name: checkout-sources, path: nodes/checkout-sources.md}
-  - {name: status, path: nodes/status.md}
-  - {name: migrate, path: nodes/migrate.md}
-  - {name: graph-validate, path: nodes/graph-validate.md}
-  - {name: prepare-base, path: nodes/prepare-base.md}
-  - {name: check-upstream, path: nodes/check-upstream.md}
+  # repo: the corpus repository's working copy, branch and pull request
+  - {name: repo/prepare-base, path: nodes/repo/prepare-base.md}
+  - {name: repo/publish, path: nodes/repo/publish.md}
+  # sources: the corpus's upstream sources
+  - {name: sources/check-upstream, path: nodes/sources/check-upstream.md}
+  - {name: sources/checkout, path: nodes/sources/checkout.md}
+  - {name: sources/update, path: nodes/sources/update.md}
+  # index: index.yaml and its entries
+  - {name: index/scan, path: nodes/index/scan.md}
+  - {name: index/merge-scans, path: nodes/index/merge-scans.md}
+  - {name: index/verify, path: nodes/index/verify.md}
+  - {name: index/migrate, path: nodes/index/migrate.md}
+  # graph: graph.yaml and the entries' concepts
+  - {name: graph/assign-concepts, path: nodes/graph/assign-concepts.md}
+  - {name: graph/validate, path: nodes/graph/validate.md}
+  # embeddings: index-embeddings.lance
+  - {name: embeddings/embed, path: nodes/embeddings/embed.md}
+  # corpus: the corpus as a whole
+  - {name: corpus/report-status, path: nodes/corpus/report-status.md}
 exits:
   done: route
   declined: route
   failed: route
 fragments:
-  # The tail `refresh`, `enrich` and `migrate` share: scan the stale batches, then index, concepts, verify, embed, publish.
+  # The tail `refresh`, `enrich` and `migrate` share: index/scan over the stale batches, then index/merge-scans, graph/assign-concepts, index/verify, embeddings/embed, repo/publish.
   enrich-and-publish:
     inputs: [sources, index_changes, removed_ids, update_errors, migrated, migrate_skipped, strategy, excluded_paths]
     outputs: [enriched_ids, skipped_entries, index_errors, scans_failures, branch, pr_url, superseded_prs]
     exits: [published, committed, nothing-to-publish, failed]
-    # `max_concurrency` is how many scan runs go at once (the core's default is 4): the API key refused 3 of 4 at once with 429 "concurrent connections".
-    start: {fan_out: scan, over: {tool: stale_batches}, as: batch, into: scans, max_concurrency: 2}
+    # `max_concurrency` is how many index/scan runs go at once (the core's default is 4): the API key refused 3 of 4 at once with 429 "concurrent connections".
+    start: {fan_out: index/scan, over: {tool: stale_batches}, as: batch, into: scans, max_concurrency: 2}
     transitions:
-      scan: {done: index, failed: index}
-      index: {done: concepts, skipped: concepts, failed: publish}
-      concepts: {done: verify, skipped: verify, failed: verify}
-      verify: {done: embed, skipped: embed, failed: embed}
-      embed: {done: publish, deferred: publish, skipped: publish, failed: publish}
-      publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+      index/scan: {done: index/merge-scans, failed: index/merge-scans}
+      index/merge-scans: {done: graph/assign-concepts, skipped: graph/assign-concepts, failed: repo/publish}
+      graph/assign-concepts: {done: index/verify, skipped: index/verify, failed: index/verify}
+      index/verify: {done: embeddings/embed, skipped: embeddings/embed, failed: embeddings/embed}
+      embeddings/embed: {done: repo/publish, deferred: repo/publish, skipped: repo/publish, failed: repo/publish}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
 sequences:
-  # `refresh`, `enrich` and `migrate` start with `prepare-base` and Link to a `-prepared` sequence: the core runs a sequence's checks before its start and none after a node, and a Link starts a sequence whose checks then run on the prepared tree.
+  # `refresh`, `enrich` and `migrate` start with `repo/prepare-base` and Link to a `-prepared` sequence: the core runs a sequence's checks before its start and none after a node, and a Link starts a sequence whose checks then run on the prepared tree.
   refresh:
     description: Bring one corpus up to date with its sources and open a pull request.
-    start: prepare-base
+    start: repo/prepare-base
     inputs: {sources: all}
     transitions:
-      prepare-base: {prepared: {link: refresh-prepared}, failed: end}
+      repo/prepare-base: {prepared: {link: refresh-prepared}, failed: end}
 
   refresh-prepared:
     description: The checks and steps of refresh that need the prepared repository.
-    start: check-upstream
+    start: sources/check-upstream
     inputs: {sources: all}
     checks:
       - {tool: index_is_v2, outcome: v1, message: "The corpus has a v1 index."}
       - {tool: corpus_ready, message: "The corpus has no config.yaml, no source, or no built v2 index."}
     transitions:
       check: {v1: {link: migrate-prepared}}
-      check-upstream: {behind: update-sources, current: end, failed: end}
-      update-sources: {updated: enrich-and-publish, current: enrich-and-publish, declined: end, failed: end, skipped: publish}
+      sources/check-upstream: {behind: sources/update, current: end, failed: end}
+      sources/update: {updated: enrich-and-publish, current: enrich-and-publish, declined: end, failed: end, skipped: repo/publish}
       enrich-and-publish: &fragment_exits {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
-      publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
 
-  status:
+  report-status:
     description: Report one corpus's sources, stale entries and embedding lag.
-    start: status
+    start: corpus/report-status
     transitions:
-      status: {current: end, stale: end, skipped: end, failed: end}
+      corpus/report-status: {current: end, stale: end, skipped: end, failed: end}
 
   enrich:
     description: Re-scan the stale entries of one corpus and open a pull request.
-    start: prepare-base
+    start: repo/prepare-base
     transitions:
-      prepare-base: {prepared: {link: enrich-prepared}, failed: end}
+      repo/prepare-base: {prepared: {link: enrich-prepared}, failed: end}
 
   enrich-prepared:
     description: The checks and steps of enrich that need the prepared repository.
-    start: checkout-sources
+    start: sources/checkout
     checks:
       - {tool: index_is_v2, outcome: v1, message: "The corpus has a v1 index."}
       - {tool: corpus_ready, message: "The corpus has no config.yaml, no source, or no built v2 index."}
       - {tool: stale_entries, outcome: nothing-stale, message: "Nothing is stale."}
     transitions:
       check: {v1: {link: migrate-prepared}, nothing-stale: end}
-      checkout-sources: {done: enrich-and-publish, skipped: end, failed: end}
+      sources/checkout: {done: enrich-and-publish, skipped: end, failed: end}
       enrich-and-publish: *fragment_exits
 
   migrate:
     description: Convert a v1 corpus to v2, scan every entry, and open a pull request.
-    start: prepare-base
+    start: repo/prepare-base
     transitions:
-      prepare-base: {prepared: {link: migrate-prepared}, failed: end}
+      repo/prepare-base: {prepared: {link: migrate-prepared}, failed: end}
 
   migrate-prepared:
     description: The checks and steps of migrate that need the prepared repository.
-    start: checkout-sources
+    start: sources/checkout
     checks:
       - {tool: index_is_v1, message: "The corpus has no v1 index to migrate."}
       - {tool: sources_handled, message: "The corpus has sources this instance does not handle."}
     transitions:
-      checkout-sources: {done: migrate, skipped: end, failed: end}
-      migrate: {migrated: enrich-and-publish, skipped: end, failed: end}
+      sources/checkout: {done: index/migrate, skipped: end, failed: end}
+      index/migrate: {migrated: enrich-and-publish, skipped: end, failed: end}
       enrich-and-publish: *fragment_exits
 
-  graph-validate:
+  validate-graph:
     description: Check one corpus's graph.yaml against its rules.
-    start: graph-validate
+    start: graph/validate
     checks:
       - {tool: graph_exists, message: "The corpus has no graph.yaml."}
     transitions:
-      graph-validate: {valid: end, invalid: end, skipped: end, failed: end}
+      graph/validate: {valid: end, invalid: end, skipped: end, failed: end}

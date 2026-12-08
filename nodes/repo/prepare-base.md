@@ -1,5 +1,5 @@
 ---
-name: prepare-base
+name: repo/prepare-base
 description: Put the corpus repository named in the settings on its base branch, fast-forwarded to origin, so that a run starts from the published state. Refuses a dirty working tree and a base branch that is ahead of origin.
 exits: [prepared, failed]
 allowed-tools: [shell__run]

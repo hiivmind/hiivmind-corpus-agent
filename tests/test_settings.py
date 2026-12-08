@@ -51,8 +51,8 @@ def test_a_missing_setting_stops_the_run_before_it_starts_and_names_it(tmp_path)
 
 def test_the_instance_loads(instance):
     assert set(instance.nodes) == {
-        "update-sources", "scan", "index", "concepts", "verify", "embed", "publish", "checkout-sources", "status", "migrate",
-        "graph-validate", "prepare-base", "check-upstream",
+        "sources/update", "index/scan", "index/merge-scans", "graph/assign-concepts", "index/verify", "embeddings/embed", "repo/publish", "sources/checkout", "corpus/report-status", "index/migrate",
+        "graph/validate", "repo/prepare-base", "sources/check-upstream",
     } and instance.backend == "langgraph"
 
 

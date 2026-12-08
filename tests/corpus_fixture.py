@@ -299,7 +299,8 @@ class Corpus:
 
     # --- scripted-backend scripts -----------------------------------------------------------------------------------
     def scripts(self, case: str | None = None, **tokens: str) -> Path:
-        """A filled copy of `tests/scripts/<case or ok>/`, in a temporary directory; its path.
+        """A filled copy of `tests/scripts/<case or ok>/`, in a temporary directory; its path. A node's script is at its name:
+        `index/scan` plays `index/scan.json`.
 
         A node the case has no file for is played from `tests/scripts/ok/`.
 
@@ -316,12 +317,13 @@ class Corpus:
         }
         out = self.next_dir(f"scripts-{case}")
         out.mkdir()
-        files = {file.name: file for file in sorted((self.SCRIPTS / "ok").glob("*.json"))}
-        files.update({file.name: file for file in sorted((self.SCRIPTS / case).glob("*.json"))})
+        files = {file.relative_to(self.SCRIPTS / "ok"): file for file in sorted((self.SCRIPTS / "ok").rglob("*.json"))}
+        files.update({file.relative_to(self.SCRIPTS / case): file for file in sorted((self.SCRIPTS / case).rglob("*.json"))})
         for name, file in files.items():
             text = file.read_text()
             for token, value in fill.items():
                 text = text.replace(f"@{token}@", json.dumps(value)[1:-1])
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
             (out / name).write_text(text)
         return out
 

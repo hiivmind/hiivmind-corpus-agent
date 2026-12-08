@@ -18,7 +18,7 @@ INPUTS = (
 
 
 def test_publish_declares_its_inputs_and_contract(instance):
-    node = instance.nodes["publish"]
+    node = instance.nodes["repo/publish"]
     assert set(node.contract.inputs) == set(INPUTS) and set(node.contract.outputs) == {"branch", "pr_url", "superseded_prs"}
     assert node.contract.exits == ("published", "committed", "nothing-to-publish", "failed")
     assert "files__edit_file" not in node.allowed_tools
@@ -26,13 +26,13 @@ def test_publish_declares_its_inputs_and_contract(instance):
 
 async def test_publish_declares_its_inputs_as_optional(corpus, instructions):
     from tests.test_nodes import filled_procedure
-    text = await filled_procedure(instructions, "publish", {})
+    text = await filled_procedure(instructions, "repo/publish", {})
     assert "not given" in text and "{{" not in text
 
 
 async def test_publish_with_push_off_commits_and_returns_to_the_base_branch(corpus, run, today):
     corpus.write("index.yaml", corpus.path.joinpath("index.yaml").read_text() + "# refreshed\n")
-    result = await run("publish", {})
+    result = await run("repo/publish", {})
     branch = f"automated/corpus-refresh-test-{today}"
     assert result["outcome"] == "committed" and result["outputs"] == {"branch": branch, "pr_url": None, "superseded_prs": []}
     assert corpus.git("branch", "--show-current") == "main" and corpus.git("status", "--porcelain") == ""
@@ -41,7 +41,7 @@ async def test_publish_with_push_off_commits_and_returns_to_the_base_branch(corp
 
 
 async def test_publish_with_nothing_changed_is_nothing_to_publish(corpus, run, today):
-    result = await run("publish", {}, case="publish_nothing")
+    result = await run("repo/publish", {}, case="publish_nothing")
     assert result["outcome"] == "nothing-to-publish"
     assert corpus.git("branch", "--list", f"automated/corpus-refresh-test-{today}*") == "" and corpus.git("branch", "--show-current") == "main"
 
@@ -50,7 +50,7 @@ async def test_publish_with_push_on_opens_the_pull_request_and_closes_the_supers
     old = f"automated/corpus-refresh-test-{(date.today() - timedelta(days=4)).isoformat()}"
     corpus_pushing.set_gh_open_prs([{"number": 12, "createdAt": "2026-11-12T02:00:00Z"}], branch=old)
     corpus_pushing.write("index.yaml", corpus_pushing.path.joinpath("index.yaml").read_text() + "# refreshed\n")
-    result = await run("publish", {}, case="publish_push", OLD_BRANCH=old)
+    result = await run("repo/publish", {}, case="publish_push", OLD_BRANCH=old)
     branch = f"automated/corpus-refresh-test-{today}"
     assert result["outcome"] == "published"
     assert result["outputs"] == {"branch": branch, "pr_url": "https://github.com/test/test/pull/1", "superseded_prs": [12]}
@@ -64,7 +64,7 @@ async def test_publish_with_push_on_opens_the_pull_request_and_closes_the_supers
 
 def test_publish_names_both_refusals_and_times_every_command():
     """The procedure is where the approved refusals live now (CRP-9), and every git and gh command has a time limit."""
-    text = (ROOT / "nodes" / "publish.md").read_text()
+    text = (ROOT / "nodes" / "repo" / "publish.md").read_text()
     assert "staged outside" in text and "nothing was committed" in text
     assert "but CORPUS_REPO is" in text and "nothing was pushed" in text
     commands = re.findall(r"`([^`]*\b(?:git|gh) [^`]*)`", text)
@@ -75,7 +75,7 @@ def test_publish_names_both_refusals_and_times_every_command():
 
 async def test_publish_titles_from_the_facts(corpus, instructions):
     from tests.test_nodes import filled_procedure
-    text = await filled_procedure(instructions, "publish", {})
+    text = await filled_procedure(instructions, "repo/publish", {})
     rules = ["`corpus: migrate <today>` when Migrated", "`corpus: refresh <today>` when Sources", "`corpus: enrich <today>`"]
     at = [text.find(rule) for rule in rules]
     assert -1 not in at and at == sorted(at), at
@@ -85,5 +85,5 @@ async def test_publish_titles_from_the_facts(corpus, instructions):
 
 async def test_publish_lists_the_excluded_paths(corpus, instructions):
     from tests.test_nodes import filled_procedure
-    text = await filled_procedure(instructions, "publish", {"excluded_paths": ["drafts/e.md"]})
+    text = await filled_procedure(instructions, "repo/publish", {"excluded_paths": ["drafts/e.md"]})
     assert "drafts/e.md" in text and "Excluded by `build.skip_sections`" in text
