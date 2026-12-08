@@ -6,7 +6,7 @@ import yaml
 
 from tests.helpers import ROOT
 
-PROSE = [*sorted((ROOT / "nodes").glob("*.md")), *sorted((ROOT / "includes").rglob("*.md"))]
+PROSE = [*sorted((ROOT / "nodes").rglob("*.md")), *sorted((ROOT / "includes").rglob("*.md"))]
 WORDS = ("langchain", "langgraph", "anthropic", "openai", "claude")
 
 

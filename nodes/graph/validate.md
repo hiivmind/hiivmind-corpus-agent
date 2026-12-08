@@ -1,5 +1,5 @@
 ---
-name: graph-validate
+name: graph/validate
 description: Check graph.yaml of the corpus named in the settings against the graph rules, and report the issues. Changes nothing.
 outputs:
   concepts: {type: integer}

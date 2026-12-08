@@ -1,5 +1,5 @@
 ---
-name: check-upstream
+name: sources/check-upstream
 description: Decide whether the corpus named in the settings is behind its sources or needs other work - a stale entry or lagging embeddings. Looks at each source's upstream head; changes nothing.
 exits: [behind, current, failed]
 allowed-tools: [shell__run, files__read_text_file, corpus_status]

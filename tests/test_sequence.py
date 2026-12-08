@@ -11,9 +11,9 @@ import yaml
 from tests.helpers import ROOT
 
 FRAGMENT = "enrich-and-publish"
-TAIL = ["scan[list]", "scan[1]", "scan", "index", "concepts", "verify", "embed", "publish"]
-WALK = ["prepare-base", "checks", "check-upstream", "update-sources", FRAGMENT]
-MIGRATE_WALK = ["prepare-base", "checks", "checkout-sources", "migrate", FRAGMENT]
+TAIL = ["index/scan[list]", "index/scan[1]", "index/scan", "index/merge-scans", "graph/assign-concepts", "index/verify", "embeddings/embed", "repo/publish"]
+WALK = ["repo/prepare-base", "checks", "sources/check-upstream", "sources/update", FRAGMENT]
+MIGRATE_WALK = ["repo/prepare-base", "checks", "sources/checkout", "index/migrate", FRAGMENT]
 
 
 def names(result) -> list[str]:
@@ -50,15 +50,15 @@ async def test_nothing_new_ends_at_check_upstream(corpus, job, tool_results):   
     r = await job("current")
     assert_current_on_the_real_head(corpus, tool_results)
     assert r.end == "done" and r.record.end_state == "done"
-    assert names(r) == ["prepare-base", "checks", "check-upstream"] and outcomes(r)["check-upstream"] == "current"
+    assert names(r) == ["repo/prepare-base", "checks", "sources/check-upstream"] and outcomes(r)["sources/check-upstream"] == "current"
     assert r.summary == {"reason": "Already current."}
-    assert [n.node for n in r.record.notes] == ["prepare-base", "check-upstream"]   # no other node step
+    assert [n.node for n in r.record.notes] == ["repo/prepare-base", "sources/check-upstream"]   # no other node step
 
 
 async def test_a_refresh_walks_every_node_in_order_and_commits(corpus, job, today):
     r = await job()
     assert r.end == "done"
-    assert names(r) == WALK and inner(r) == TAIL and outcomes(r)["publish"] == "committed"
+    assert names(r) == WALK and inner(r) == TAIL and outcomes(r)["repo/publish"] == "committed"
     branch = f"automated/corpus-refresh-test-{today}"
     assert corpus.git("branch", "--show-current") == "main" and corpus.git("status", "--porcelain") == ""
     assert corpus.git("log", "-1", "--format=%s", branch) == f"corpus: refresh {today}"
@@ -72,17 +72,17 @@ async def test_a_refresh_walks_every_node_in_order_and_commits(corpus, job, toda
 async def test_a_dirty_tree_fails_at_prepare_base(corpus, job):            # example 4
     corpus.write("stray.txt", "x")
     r = await job("dirty")
-    assert r.end == "failed" and r.record.end_state == "failed" and names(r) == ["prepare-base"]
+    assert r.end == "failed" and r.record.end_state == "failed" and names(r) == ["repo/prepare-base"]
 
 
 async def test_a_failed_verify_still_publishes(corpus, job):
     r = await job("verify_fails")
     assert r.end == "done"
-    assert outcomes(r)["verify"] == "failed" and outcomes(r)["embed"] == "done" and outcomes(r)["publish"] == "committed"
+    assert outcomes(r)["index/verify"] == "failed" and outcomes(r)["embeddings/embed"] == "done" and outcomes(r)["repo/publish"] == "committed"
 
 
 def test_nothing_names_the_deleted_files():
-    files = [*Path(ROOT, "nodes").glob("*.md"), *Path(ROOT, "includes").rglob("*.md"), ROOT / "instance.yaml", ROOT / "topology.yaml"]
+    files = [*Path(ROOT, "nodes").rglob("*.md"), *Path(ROOT, "includes").rglob("*.md"), ROOT / "instance.yaml", ROOT / "topology.yaml"]
     assert files
     for file in files:
         text = file.read_text()
@@ -95,7 +95,7 @@ def test_nothing_names_the_deleted_files():
 async def test_sixty_two_stale_entries_are_scanned_in_three_batches(corpus_many, job):
     r = await job("many")
     assert r.end == "done"
-    assert [n for n in inner(r) if n.startswith("scan[")] == ["scan[list]", "scan[1]", "scan[2]", "scan[3]"]
+    assert [n for n in inner(r) if n.startswith("index/scan[")] == ["index/scan[list]", "index/scan[1]", "index/scan[2]", "index/scan[3]"]
     committed = yaml.safe_load(corpus_many.git("show", f"{r.facts['branch']}:hiivmind-corpus-test/index.yaml"))["entries"]
     assert len(committed) == 62 and not [e["id"] for e in committed if e["stale"]]
     assert all(e["summary"] == f"The file {e['path']}, scanned." for e in committed if e["id"] != "docs:a.md")   # verify rewrote a.md
@@ -104,7 +104,7 @@ async def test_sixty_two_stale_entries_are_scanned_in_three_batches(corpus_many,
 async def test_when_every_scan_fails_the_entries_are_skipped_with_the_reason(corpus, job):   # Review Focus 2, example 5
     r = await job("scan_fails")
     assert r.end == "done"
-    assert outcomes(r)["scan"] == "failed" and outcomes(r)["index"] == "done" and outcomes(r)["publish"] == "committed"
+    assert outcomes(r)["index/scan"] == "failed" and outcomes(r)["index/merge-scans"] == "done" and outcomes(r)["repo/publish"] == "committed"
     [failure] = r.facts["scans_failures"]
     assert failure["item"] == {"source": "docs", "files": ["a.md", "d.md"]} and failure["reason"] == "the test makes every scan fail"
     committed = yaml.safe_load(corpus.git("show", f"{r.facts['branch']}:hiivmind-corpus-test/index.yaml"))["entries"]
@@ -116,7 +116,7 @@ async def test_a_dead_stale_entry_goes_when_no_source_moved(corpus_stale, job): 
     corpus_stale.mark_stale("docs:c.md")   # a stale entry makes refresh_needed true: check-upstream ends behind
     r = await job("dead_stale")
     assert r.end == "done"
-    assert outcomes(r)["check-upstream"] == "behind" and outcomes(r)["update-sources"] == "current" and "scan[1]" in inner(r)
+    assert outcomes(r)["sources/check-upstream"] == "behind" and outcomes(r)["sources/update"] == "current" and "index/scan[1]" in inner(r)
     committed = yaml.safe_load(corpus_stale.git("show", f"{r.facts['branch']}:hiivmind-corpus-test/index.yaml"))["entries"]
     assert "docs:c.md" not in [e["id"] for e in committed]
     assert r.facts["index_changes"] == {"added": 0, "modified": 0, "removed": 0, "stale_entries": []}
@@ -127,7 +127,7 @@ async def test_an_excluded_path_reaches_publication(corpus_drafts, job, sent):  
     r = await job("excluded")
     assert r.end == "done"
     assert r.facts["excluded_paths"] == ["drafts/e.md"]
-    assert "drafts/e.md" in sent("publish")[-1] and "Excluded by `build.skip_sections`" in sent("publish")[-1]   # the fact crossed the fragment's declared inputs
+    assert "drafts/e.md" in sent("repo/publish")[-1] and "Excluded by `build.skip_sections`" in sent("repo/publish")[-1]   # the fact crossed the fragment's declared inputs
     committed = yaml.safe_load(corpus_drafts.git("show", f"{r.facts['branch']}:hiivmind-corpus-test/index.yaml"))["entries"]
     assert "drafts/e.md" not in [e["path"] for e in committed]
     assert not [e for e in r.facts["update_errors"] if "excluded-by-config" in e]
@@ -142,7 +142,7 @@ async def test_after_a_merged_refresh_the_corpus_is_already_current(corpus, job,
     corpus.git("push", "-q", "origin", f"{r.facts['branch']}:main")   # the pull request, merged on origin
     r = await job("current")
     assert_current_on_the_real_head(corpus, tool_results)
-    assert r.end == "done" and r.summary == {"reason": "Already current."} and names(r) == ["prepare-base", "checks", "check-upstream"]
+    assert r.end == "done" and r.summary == {"reason": "Already current."} and names(r) == ["repo/prepare-base", "checks", "sources/check-upstream"]
 
 
 def count_checks(monkeypatch) -> list[str]:
@@ -193,17 +193,17 @@ async def test_a_run_crashed_in_publish_resumes_there(corpus, job, monkeypatch):
     r = await job(resume="crashed")
     assert checked == []   # `checks` was not run again
     ran = [note.node for note in r.record.notes]   # the nodes that started in this process
-    assert ran == ["index", "concepts", "verify", "embed", "publish"]   # not update-sources; the fragment ran again from its start, its journalled scan units replayed, not run
+    assert ran == ["index/merge-scans", "graph/assign-concepts", "index/verify", "embeddings/embed", "repo/publish"]   # not update-sources; the fragment ran again from its start, its journalled scan units replayed, not run
     assert r.end == "done" and r.run_id == "crashed"
     assert names(r) == WALK and r.steps[3]["outcome"] == "updated"   # the macro trail: the fragment once, as one step
-    assert inner(r)[0] == "scan[list]" and inner(r)[-5:] == TAIL[3:] and outcomes(r)["publish"] == "committed"   # verify and on ran in the resume
+    assert inner(r)[0] == "index/scan[list]" and inner(r)[-5:] == TAIL[3:] and outcomes(r)["repo/publish"] == "committed"   # verify and on ran in the resume
     assert r.record.end_state == "done"
 
 
 async def test_a_stopped_node_ends_the_run_and_publishes_nothing(corpus, job, today):        # example 7
     r = await job("stop")
     assert r.end == "stopped" and r.record.end_state == "stopped"
-    assert inner(r)[-1] == "concepts" and "publish" not in inner(r) and "publish" not in names(r)
+    assert inner(r)[-1] == "graph/assign-concepts" and "repo/publish" not in inner(r) and "repo/publish" not in names(r)
     assert corpus.git("branch", "--list", f"automated/corpus-refresh-test-{today}*") == ""
     assert corpus.git("status", "--porcelain") != ""   # the changes stay in the working tree
 
@@ -211,7 +211,7 @@ async def test_a_stopped_node_ends_the_run_and_publishes_nothing(corpus, job, to
 async def test_a_failed_index_reaches_publish_with_its_error(corpus, job):                   # final review 2
     r = await job("index_fails")
     assert r.end == "done"
-    assert outcomes(r)["index"] == "failed" and outcomes(r)["publish"] == "committed" and "concepts" not in inner(r)
+    assert outcomes(r)["index/merge-scans"] == "failed" and outcomes(r)["repo/publish"] == "committed" and "graph/assign-concepts" not in inner(r)
     assert r.facts["index_errors"] == ["merge_scans failed: the test makes the merge fail"]
 
 
@@ -227,22 +227,22 @@ def subject(corpus, r) -> str:
 
 
 async def test_status_on_a_stale_corpus(corpus, job):                      # example 1
-    r = await job(sequence="status")
+    r = await job(sequence="report-status")
     assert r.end == "done"
-    assert names(r) == ["status"] and outcomes(r)["status"] == "stale" and r.record.end_state == "done"
+    assert names(r) == ["corpus/report-status"] and outcomes(r)["corpus/report-status"] == "stale" and r.record.end_state == "done"
     assert r.facts["refresh_needed"] is True and r.facts["sources"][0]["freshness"] == "behind"
 
 
 async def test_enrich_with_nothing_stale_makes_no_model_call(corpus, job):  # example 2
     r = await job(sequence="enrich")
     assert r.end == "done" and r.summary == "Nothing is stale."
-    assert names(r) == ["prepare-base", "checks"] and outcomes(r)["checks"] == "nothing-stale"
+    assert names(r) == ["repo/prepare-base", "checks"] and outcomes(r)["checks"] == "nothing-stale"
 
 
 async def test_enrich_walks_from_checkout_to_publish(corpus_stale, job, today):   # example 3
     r = await job("enrich_ok", sequence="enrich")
     assert r.end == "done"
-    assert names(r) == ["prepare-base", "checks", "checkout-sources", FRAGMENT] and inner(r) == TAIL
+    assert names(r) == ["repo/prepare-base", "checks", "sources/checkout", FRAGMENT] and inner(r) == TAIL
     assert subject(corpus_stale, r) == f"corpus: enrich {today}"
     entries = committed_entries(corpus_stale, r)
     assert entries["docs:b.md"]["stale"] is False and entries["docs:b.md"]["summary"] == "The file b.md, scanned for enrich."
@@ -251,7 +251,7 @@ async def test_enrich_walks_from_checkout_to_publish(corpus_stale, job, today): 
 async def test_migrate_walks_and_publishes_a_migration(corpus_v1_bullets, job, today):   # example 4, CJW-1, CJW-3, CJW-11
     r = await job("migrate_ok", sequence="migrate")
     assert r.end == "done"
-    assert names(r) == MIGRATE_WALK and inner(r) == TAIL and outcomes(r)["publish"] == "committed"
+    assert names(r) == MIGRATE_WALK and inner(r) == TAIL and outcomes(r)["repo/publish"] == "committed"
     entries = committed_entries(corpus_v1_bullets, r)
     assert set(entries) == {"docs:a.md", "docs:b.md"} and not [id for id, e in entries.items() if e["stale"]]
     assert entries["docs:b.md"]["summary"] == "The file b.md, scanned after the migration."
@@ -262,23 +262,23 @@ async def test_migrate_walks_and_publishes_a_migration(corpus_v1_bullets, job, t
 async def test_refresh_on_a_v1_corpus_links_to_migrate(corpus_v1_bullets, job, today):     # example 5, CJW-2
     r = await job("migrate_ok")
     assert r.end == "done"
-    assert names(r)[:6] == ["prepare-base", "checks", "checks", "checkout-sources", "migrate", FRAGMENT]   # the Link adds a second `checks`
-    assert r.steps[1]["outcome"] == "v1" and r.steps[2]["outcome"] == "met" and [n.node for n in r.record.notes].count("prepare-base") == 1
-    assert "update-sources" not in names(r) and subject(corpus_v1_bullets, r) == f"corpus: migrate {today}"
+    assert names(r)[:6] == ["repo/prepare-base", "checks", "checks", "sources/checkout", "index/migrate", FRAGMENT]   # the Link adds a second `checks`
+    assert r.steps[1]["outcome"] == "v1" and r.steps[2]["outcome"] == "met" and [n.node for n in r.record.notes].count("repo/prepare-base") == 1
+    assert "sources/update" not in names(r) and subject(corpus_v1_bullets, r) == f"corpus: migrate {today}"
 
 
 async def test_enrich_on_a_v1_corpus_links_to_migrate(corpus_v1_bullets, job, today):      # CJW-2a
     r = await job("migrate_ok", sequence="enrich")
     assert r.end == "done"
-    assert names(r)[:6] == ["prepare-base", "checks", "checks", "checkout-sources", "migrate", FRAGMENT]
-    assert r.steps[1]["outcome"] == "v1" and r.steps[2]["outcome"] == "met" and [n.node for n in r.record.notes].count("prepare-base") == 1
+    assert names(r)[:6] == ["repo/prepare-base", "checks", "checks", "sources/checkout", "index/migrate", FRAGMENT]
+    assert r.steps[1]["outcome"] == "v1" and r.steps[2]["outcome"] == "met" and [n.node for n in r.record.notes].count("repo/prepare-base") == 1
     assert subject(corpus_v1_bullets, r) == f"corpus: migrate {today}"
 
 
 async def test_a_failed_scan_after_migration_keeps_the_v1_entry_and_enrich_picks_it_up(corpus_v1_bullets, job, today):   # 7d, CJW-8
     r = await job("migrate_scan_fails", sequence="migrate")
     assert r.end == "done"
-    assert outcomes(r)["scan"] == "failed" and outcomes(r)["publish"] == "committed"
+    assert outcomes(r)["index/scan"] == "failed" and outcomes(r)["repo/publish"] == "committed"
     entries = committed_entries(corpus_v1_bullets, r)
     assert {id: (e["title"], e["summary"], e["stale"]) for id, e in entries.items()} == {
         "docs:a.md": ("Alpha", "The file a.md, in v1.", True), "docs:b.md": ("Beta", "The file b.md, in v1.", True),
@@ -289,14 +289,14 @@ async def test_a_failed_scan_after_migration_keeps_the_v1_entry_and_enrich_picks
     corpus_v1_bullets.git("branch", "-D", r.facts["branch"])                      # and its branch deleted
     r = await job("enrich_ok", sequence="enrich")
     assert r.end == "done"
-    assert "scan[1]" in inner(r) and not [id for id, e in committed_entries(corpus_v1_bullets, r).items() if e["stale"]]
+    assert "index/scan[1]" in inner(r) and not [id for id, e in committed_entries(corpus_v1_bullets, r).items() if e["stale"]]
 
 
 async def test_migrate_refuses_a_corpus_with_a_web_source(corpus_v1_bullets, job):        # example 6, CJW-6
     corpus_v1_bullets.add_source({"id": "site", "type": "web"})
     r = await job(sequence="migrate")
     assert r.end == "failed" and "The corpus has sources this instance does not handle." in r.summary
-    assert names(r) == ["prepare-base", "checks"]
+    assert names(r) == ["repo/prepare-base", "checks"]
 
 
 async def test_migrate_that_would_lose_ids_ends_failed_and_writes_nothing(corpus_v1_bullets, job):   # example 7, CJW-4
@@ -304,7 +304,7 @@ async def test_migrate_that_would_lose_ids_ends_failed_and_writes_nothing(corpus
     corpus_v1_bullets._save("test: an id the parser does not read")
     r = await job("migrate_lost", sequence="migrate")
     assert r.end == "failed", r.summary
-    assert names(r)[-1] == "migrate" and outcomes(r)["migrate"] == "failed" and r.record.end_state == "failed"
+    assert names(r)[-1] == "index/migrate" and outcomes(r)["index/migrate"] == "failed" and r.record.end_state == "failed"
     assert r.facts["migrate_errors"] == ["ids lost in migration: docs:c.md"]
     assert corpus_v1_bullets.git("status", "--porcelain") == "" and not (corpus_v1_bullets.path / "index.yaml").exists()
 
@@ -312,21 +312,21 @@ async def test_migrate_that_would_lose_ids_ends_failed_and_writes_nothing(corpus
 async def test_a_source_that_cannot_be_checked_out_ends_the_run(corpus_v1_bullets, job):  # example 7a, CJW-12
     r = await job("checkout_fails", sequence="migrate")
     assert r.end == "failed", r.summary
-    assert names(r) == ["prepare-base", "checks", "checkout-sources"] and r.record.end_state == "failed"
+    assert names(r) == ["repo/prepare-base", "checks", "sources/checkout"] and r.record.end_state == "failed"
     assert "cannot be resolved" in r.facts["checkout_errors"][0]
     assert corpus_v1_bullets.git("status", "--porcelain") == "" and not (corpus_v1_bullets.path / "index.yaml").exists()
 
 
 async def test_graph_validate_on_a_valid_graph(corpus, job):                # example 8
-    r = await job(sequence="graph-validate")
+    r = await job(sequence="validate-graph")
     assert r.end == "done"
-    assert names(r) == ["checks", "graph-validate"] and outcomes(r)["graph-validate"] == "valid"
+    assert names(r) == ["checks", "graph/validate"] and outcomes(r)["graph/validate"] == "valid"
     assert r.facts["valid"] is True and r.facts["issues"] == []
 
 
 async def test_graph_validate_without_a_graph_fails(corpus, job):           # example 9, CJW-13
     (corpus.path / "graph.yaml").unlink()
     corpus._save("test: no graph")
-    r = await job(sequence="graph-validate")
+    r = await job(sequence="validate-graph")
     assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary
     assert r.record.end_state == "failed" and names(r) == ["checks"]

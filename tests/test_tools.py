@@ -104,7 +104,7 @@ def head_of(corpus):
 async def test_the_status_tool_records_exactly_the_declared_outputs_of_status(instance, corpus):   # INS-15
     state = StateView()
     await tools(instance, corpus.settings).call("corpus_status", {"observed": head_of(corpus)}, state)
-    assert state.written == set(instance.nodes["status"].contract.outputs)
+    assert state.written == set(instance.nodes["corpus/report-status"].contract.outputs)
     assert state["refresh_needed"] is True and state["status_errors"] == []
 
 

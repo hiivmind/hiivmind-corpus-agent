@@ -1,5 +1,5 @@
 ---
-name: status
+name: corpus/report-status
 description: Report the status of the corpus named in the settings - each source's freshness, the index format, the stale entries and the embeddings' lag - and whether it needs a refresh. Reads the corpus; fetches nothing and changes nothing.
 outputs:
   sources:

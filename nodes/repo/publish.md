@@ -1,8 +1,8 @@
 ---
-name: publish
+name: repo/publish
 description: Commit the corpus's changes on a new branch, and, when pushing is on, push it, open the pull request and close the ones it supersedes; then return to the base branch. Commits only the corpus.
 inputs:
-  sources: what update-sources found for each source
+  sources: what `sources/update` found for each source
   index_changes: the counts of entries added, modified and removed
   removed_ids: the ids removed because their files are gone
   excluded_paths: the paths left out of the index by build.skip_sections
@@ -15,7 +15,7 @@ inputs:
   verification: the sample of summaries checked
   embeddings: what happened to the embeddings
   embeddings_lag: how many entries the embeddings lag behind
-  update_errors: the problems of update-sources
+  update_errors: the problems of `sources/update`
   concept_errors: the problems of concepts
   verify_errors: the problems of verify
   embed_errors: the problems of embed
@@ -52,7 +52,7 @@ What the nodes before this one reported (each reads "not given" when that node d
 - New concept candidates: {{input.new_concept_candidates}}
 - Verification: {{input.verification}}
 - Embeddings: {{input.embeddings}}, lag {{input.embeddings_lag}}
-- Errors of update-sources: {{input.update_errors}}
+- Errors of `sources/update`: {{input.update_errors}}
 - Errors of index: {{input.index_errors}}
 - Errors of concepts: {{input.concept_errors}}
 - Errors of verify: {{input.verify_errors}}

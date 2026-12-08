@@ -1,5 +1,5 @@
 ---
-name: embed
+name: embeddings/embed
 description: Bring the corpus's embeddings up to date with the index, unless entries are still stale; never download a model. Reports the embedding lag.
 inputs: {}
 outputs:
@@ -39,4 +39,4 @@ Keep a list `embed_errors`, empty to begin with. The outcome is `done` unless st
 
 ## Reference
 
-{{include includes/embeddings.md}}
+{{include includes/embeddings/patterns.md}}
