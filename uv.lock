@@ -80,10 +80,14 @@ version = "0.1.0"
 source = { editable = "../hiivmind-agent-core/packages/agent-tools" }
 dependencies = [
     { name = "mcp" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcp", specifier = ">=1.30,<2" }]
+requires-dist = [
+    { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "pydantic", specifier = ">=2,<3" },
+]
 
 [[package]]
 name = "aiosqlite"
@@ -701,6 +705,7 @@ dev = [
 name = "hiivmind-corpus-lib"
 source = { editable = "../hiivmind-corpus-lib" }
 dependencies = [
+    { name = "agent-tools" },
     { name = "markdown-it-py" },
     { name = "pyyaml" },
 ]
@@ -714,6 +719,7 @@ embeddings = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agent-tools", editable = "../hiivmind-agent-core/packages/agent-tools" },
     { name = "fastembed", marker = "extra == 'embeddings'", specifier = ">=0.4.0" },
     { name = "lancedb", marker = "extra == 'embeddings'", specifier = ">=0.23.0" },
     { name = "markdown-it-py" },
