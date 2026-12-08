@@ -40,10 +40,6 @@ jobs:
           python-version: "3.12"
           check-latest: true
 
-      # The mountainash packages are pinned by ssh URL; they are public, so fetch them over https.
-      - name: Fetch git dependencies over https
-        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
       # The fixture corpora are git repositories the tests commit to.
       - name: Set a git identity
         run: |
