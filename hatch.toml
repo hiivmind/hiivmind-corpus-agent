@@ -18,3 +18,17 @@ test = "pytest {args}"
 test-model = "pytest -m model {args}"
 job = "agent-core job instance.yaml {args}"
 session = "agent-core run instance.yaml {args}"
+
+#================
+# Env: ruff
+#================
+# Linting, as in hiivmind-corpus-lib; in CI on each pull request.
+[envs.ruff]
+template = "ruff"
+installer = "uv"
+skip-install = true
+dependencies = ["ruff==0.3.7"]
+
+[envs.ruff.scripts]
+check = "ruff check ."
+fix = "ruff check . --fix"
