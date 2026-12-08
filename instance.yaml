@@ -32,3 +32,7 @@ tools:
   embed: tools.corpus:embed
   migrate_index: tools.corpus:migrate_index
   validate_graph: tools.corpus:validate_graph
+  corpus_get: tools.records:corpus_get
+  corpus_list: tools.records:corpus_list
+  corpus_apply: tools.records:corpus_apply
+  corpus_validate: tools.records:corpus_validate

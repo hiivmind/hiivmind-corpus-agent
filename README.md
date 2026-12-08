@@ -10,6 +10,7 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`), `graph/` (`assign-concepts`, `validate`), `embeddings/` (`embed`), `corpus/` (`report-status`): 13 nodes |
 | `includes/<module>/` | prose pulled in with `{{include includes/...}}`, in the same folders: the documents of `hiivmind-corpus-lib` (`index/fields.md`, `index/entry-metadata.md`, `sources/freshness.md`, `graph/schema.md`, `embeddings/patterns.md`) and the git procedures (`sources/git.md`, `sources/upstream-head.md`) |
 | `tools/corpus.py` | the 22 tools: thin functions over `Corpus` of `hiivmind-corpus-lib` (`hiivmind_corpus_lib`) |
+| `tools/records.py` | 4 tools over the corpus's records (`hiivmind_corpus_lib.records`, on agent-tools' records): `corpus_get`, `corpus_list`, `corpus_apply` (create, update, delete; all or none) and `corpus_validate` |
 | `topology.yaml` | the nodes, the fragment `enrich-and-publish` and the sequences |
 | `settings.py`, `config/*.yaml` | the settings class and one settings file per corpus, over `config/base.yaml` |
 | `POLICY.md` | the policy: no force push, no history rewrite |

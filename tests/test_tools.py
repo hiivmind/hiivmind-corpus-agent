@@ -21,6 +21,7 @@ SHOWN = {   # each tool and the arguments the model gives it
     "merge_scans": [], "set_concepts": ["assignments"], "set_summary": ["entry_id", "summary"],
     "verify_previews": ["entry_ids"], "embeddings_status": [], "embeddings_lag": [], "embed": [],
     "migrate_index": [], "validate_graph": [],
+    "corpus_get": ["collection", "key"], "corpus_list": ["collection"], "corpus_apply": ["operations"], "corpus_validate": [],
 }
 
 
