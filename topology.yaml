@@ -16,6 +16,7 @@ nodes:
   - {name: graph/validate, path: nodes/graph/validate.md}
   - {name: graph/show, path: nodes/graph/show.md}
   - {name: graph/add-concept, path: nodes/graph/add-concept.md}
+  - {name: graph/relate, path: nodes/graph/relate.md}
   # embeddings: index-embeddings.lance
   - {name: embeddings/embed, path: nodes/embeddings/embed.md}
   # corpus: the corpus as a whole
@@ -136,4 +137,21 @@ sequences:
     transitions:
       graph/add-concept: {added: embeddings/embed, declined: end, skipped: end, failed: end}
       embeddings/embed: {done: repo/publish, deferred: repo/publish, skipped: repo/publish, failed: repo/publish}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+
+  relate-concepts:
+    description: Add relationships between one corpus's concepts, confirmed by the person, and commit them.
+    start: repo/prepare-base
+    inputs: {work: relate}
+    transitions:
+      repo/prepare-base: {prepared: {link: relate-concepts-prepared}, failed: end}
+
+  relate-concepts-prepared:
+    description: The checks and steps of relate-concepts that need the prepared repository.
+    start: graph/relate
+    inputs: {work: relate}
+    checks:
+      - {tool: graph_exists, message: "The corpus has no graph.yaml."}
+    transitions:
+      graph/relate: {related: repo/publish, nothing-to-relate: end, declined: end, skipped: end, failed: end}
       repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}

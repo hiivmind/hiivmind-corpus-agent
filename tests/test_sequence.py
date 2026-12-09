@@ -358,3 +358,17 @@ async def test_add_concept_writes_and_publishes_on_its_own_branch(corpus, job, a
     assert "lazy-api:" in graph and "label: Lazy API" in graph
     index = corpus.git("show", f"{branch}:hiivmind-corpus-test/index.yaml")
     assert "- concept\n      - lazy-api" in index
+
+
+async def test_relate_confirms_the_candidates_in_one_question(corpus, job, asked, today):   # E7, AUTH-9
+    from hiivmind_corpus_lib import Corpus as Opened
+    graph = Opened.open(corpus.path).graph
+    assert graph.add_concept("Lazy API", "D", ["core", "fast"], []).ok and graph.add_concept("Streaming", "S", ["core", "fast"], []).ok
+    corpus._save("test: two concepts that share tags")
+    r = await job("relate", sequence="relate-concepts", answers=["1 confirm"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "graph/relate", "repo/publish"] and len(asked()) == 1
+    assert r.facts["graph_changes"] == {"concepts": [], "relationships": [["lazy-api", "see-also", "streaming"]]}
+    branch = f"automated/corpus-refresh-test-relate-{today}"
+    written = corpus.git("show", f"{branch}:hiivmind-corpus-test/graph.yaml")
+    assert "from: lazy-api" in written and "origin: manual" in written

@@ -433,3 +433,25 @@ async def test_an_existing_concept_ends_declined(corpus, run):   # E6
     result = await run("graph/add-concept", {"label": "Concept"}, case="concept_exists", answers=["stop"])
     assert result["outcome"] == "declined" and len(result["asked"]) == 1
     assert (corpus.path / "graph.yaml").read_text() == before
+
+
+def test_relate_declares_its_contract(instance):
+    node = instance.nodes["graph/relate"]
+    assert set(node.contract.inputs) == {"from", "to", "type", "evidence"}
+    assert set(node.contract.outputs) == {"graph_changes", "graph_issues"}
+    assert node.contract.exits == ("related", "nothing-to-relate", "declined", "failed")
+    assert [c.tool for c in node.preconditions] == ["graph_exists", "graph_writable"]
+    assert not {"files__write_file", "files__edit_file", "shell__run", "corpus_apply"} & set(node.allowed_tools)
+
+
+async def test_relate_refuses_an_unknown_concept_and_writes_nothing(corpus, run):   # E8
+    before = (corpus.path / "graph.yaml").read_text()
+    result = await run("graph/relate", {"from": "concept", "to": "streaming", "type": "see-also"}, case="relate_unknown")
+    assert result["outcome"] == "declined"
+    assert (corpus.path / "graph.yaml").read_text() == before
+
+
+async def test_relate_without_a_graph_stops_at_its_precondition(corpus, run):
+    (corpus.path / "graph.yaml").unlink()
+    result = await run("graph/relate", {})
+    assert result["outcome"] == "failed" and result["message"] == "The corpus has no graph.yaml."
