@@ -11,9 +11,13 @@ nodes:
   - {name: index/merge-scans, path: nodes/index/merge-scans.md}
   - {name: index/verify, path: nodes/index/verify.md}
   - {name: index/migrate, path: nodes/index/migrate.md}
+  - {name: index/enhance, path: nodes/index/enhance.md}
   # graph: graph.yaml and the entries' concepts
   - {name: graph/assign-concepts, path: nodes/graph/assign-concepts.md}
   - {name: graph/validate, path: nodes/graph/validate.md}
+  - {name: graph/show, path: nodes/graph/show.md}
+  - {name: graph/add-concept, path: nodes/graph/add-concept.md}
+  - {name: graph/relate, path: nodes/graph/relate.md}
   # embeddings: index-embeddings.lance
   - {name: embeddings/embed, path: nodes/embeddings/embed.md}
   # corpus: the corpus as a whole
@@ -23,9 +27,9 @@ exits:
   declined: route
   failed: route
 fragments:
-  # The tail `refresh`, `enrich` and `migrate` share: index/scan over the stale batches, then index/merge-scans, graph/assign-concepts, index/verify, embeddings/embed, repo/publish.
+  # The tail `refresh`, `enrich`, `migrate` and `enhance` share: index/scan over the stale batches, then index/merge-scans, graph/assign-concepts, index/verify, embeddings/embed, repo/publish.
   enrich-and-publish:
-    inputs: [sources, index_changes, removed_ids, update_errors, migrated, migrate_skipped, strategy, excluded_paths]
+    inputs: [sources, index_changes, removed_ids, update_errors, migrated, migrate_skipped, strategy, excluded_paths, work]
     outputs: [enriched_ids, skipped_entries, index_errors, scans_failures, branch, pr_url, superseded_prs]
     exits: [published, committed, nothing-to-publish, failed]
     # `max_concurrency` is how many index/scan runs go at once (the core's default is 4): the API key refused 3 of 4 at once with 429 "concurrent connections".
@@ -108,3 +112,66 @@ sequences:
       - {tool: graph_exists, message: "The corpus has no graph.yaml."}
     transitions:
       graph/validate: {valid: end, invalid: end, skipped: end, failed: end}
+
+  show-graph:
+    description: Show one corpus's concept graph.
+    start: graph/show
+    checks:
+      - {tool: graph_exists, message: "The corpus has no graph.yaml."}
+    transitions:
+      graph/show: {shown: end, skipped: end, failed: end}
+
+  # The authoring workflows that write start with `repo/prepare-base` and link to a `-prepared` sequence, as `refresh` does.
+  add-concept:
+    description: Add a concept to one corpus's graph, with the entries that belong to it, and commit it.
+    start: repo/prepare-base
+    inputs: {work: add-concept}
+    transitions:
+      repo/prepare-base: {prepared: {link: add-concept-prepared}, failed: end}
+
+  add-concept-prepared:
+    description: The checks and steps of add-concept that need the prepared repository.
+    start: graph/add-concept
+    inputs: {work: add-concept}
+    checks:
+      - {tool: index_is_v2, message: "The corpus has a v1 index: run the migrate sequence."}
+    transitions:
+      graph/add-concept: {added: embeddings/embed, declined: end, skipped: end, failed: end}
+      embeddings/embed: {done: repo/publish, deferred: repo/publish, skipped: repo/publish, failed: repo/publish}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+
+  relate-concepts:
+    description: Add relationships between one corpus's concepts, confirmed by the person, and commit them.
+    start: repo/prepare-base
+    inputs: {work: relate}
+    transitions:
+      repo/prepare-base: {prepared: {link: relate-concepts-prepared}, failed: end}
+
+  relate-concepts-prepared:
+    description: The checks and steps of relate-concepts that need the prepared repository.
+    start: graph/relate
+    inputs: {work: relate}
+    checks:
+      - {tool: graph_exists, message: "The corpus has no graph.yaml."}
+    transitions:
+      graph/relate: {related: repo/publish, nothing-to-relate: end, declined: end, skipped: end, failed: end}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+
+  enhance:
+    description: Add entries for files of one corpus's sources on a topic the person names, scan them, and commit them.
+    start: repo/prepare-base
+    inputs: {work: enhance}
+    transitions:
+      repo/prepare-base: {prepared: {link: enhance-prepared}, failed: end}
+
+  enhance-prepared:
+    description: The checks and steps of enhance that need the prepared repository.
+    start: sources/checkout
+    inputs: {work: enhance}
+    checks:
+      - {tool: index_is_v2, message: "The corpus has a v1 index: run the migrate sequence."}
+      - {tool: corpus_ready, message: "The corpus has no config.yaml, no source, or no built v2 index."}
+    transitions:
+      sources/checkout: {done: index/enhance, skipped: end, failed: end}
+      index/enhance: {added: enrich-and-publish, nothing-found: end, declined: end, skipped: end, failed: end}
+      enrich-and-publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}

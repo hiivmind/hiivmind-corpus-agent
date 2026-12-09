@@ -1,0 +1,9 @@
+[
+  [["ask", {"question": "What would you like more depth on?"}]],
+  [["files__read_text_file", {"path": "@CORPUS@/config.yaml"}]],
+  [["shell__run", {"command": "cd @CORPUS@/.source/docs/docs && timeout 120 grep -ril --include='*.md' -e 'new' -e 'draft' ."}]],
+  [["unindexed_files", {"source": "docs", "paths": ["d.md", "drafts/e.md", "a.md"]}]],
+  [["ask", {"question": "These files on new have no entry:\n1. d.md\nWhich should I add?"}]],
+  [["corpus_apply", {"operations": [{"op": "create", "collection": "index.entries", "key": "docs:d.md", "values": {"source": "docs", "path": "d.md"}}]}]],
+  [["exit", {"outcome": "added", "outputs": {"added_ids": ["docs:d.md"], "searched": ["docs"], "skipped_paths": ["drafts/e.md"]}}]]
+]

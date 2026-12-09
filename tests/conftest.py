@@ -12,7 +12,7 @@ from agent_core.core.registry import provider
 from agent_core.core.settings import build_recipe, instance_class, retrieve
 
 from tests.corpus_fixture import Corpus, make_corpus
-from tests.helpers import ROOT
+from tests.helpers import ROOT, ScriptedPerson
 
 INSTANCE_YAML = ROOT / "instance.yaml"
 Corpus.SCRIPTS = ROOT / "tests" / "scripts"
@@ -112,21 +112,26 @@ def _scripted(monkeypatch, corpus: Corpus, case: str | None, **tokens: str) -> d
     return {"SCRIPTS": scripts}
 
 
-def _open(corpus: Corpus, params: dict | None = None):
+def _open(corpus: Corpus, params: dict | None = None, person: ScriptedPerson | None = None):
     return agent_core.open(
         INSTANCE_YAML, backend="scripted", settings=[corpus.settings_file], params=params, runs=corpus.base / "runs",
+        person=person,
     )
 
 
 @pytest.fixture
 def run(_current, monkeypatch):
-    """`await run(node, inputs, case=None, **tokens)`: one node of the instance, driven by `tests/scripts/<case or "ok">/<node>.json`
-    filled with `tokens` too. A dict: `outcome` (the exit), `outputs`, `reason` and the harness's `detail` (`errors`, ...)."""
-    async def run(node: str, inputs: dict, case: str | None = None, **tokens: str) -> dict:
+    """`await run(node, inputs, case=None, answers=None, **tokens)`: one node of the instance, driven by
+    `tests/scripts/<case or "ok">/<node>.json` filled with `tokens` too, with a person who gives `answers` in order (none: nobody).
+    A dict: `outcome` (the exit), `outputs`, `reason` and the harness's `detail` (`errors`, ...); `asked` is what the person
+    was asked."""
+    async def run(node: str, inputs: dict, case: str | None = None, answers: list[str] | None = None, **tokens: str) -> dict:
         scripted = _scripted(monkeypatch, _current["corpus"], case, **tokens)
-        async with _open(_current["corpus"], scripted) as harness:
+        person = ScriptedPerson(answers) if answers is not None else None
+        async with _open(_current["corpus"], scripted, person) as harness:
             outcome = await harness.nodes.run(node, inputs)
-        return {"outcome": outcome.exit, "outputs": outcome.outputs, "reason": outcome.reason, **outcome.detail}
+        asked = person.asked if person else []
+        return {"outcome": outcome.exit, "outputs": outcome.outputs, "reason": outcome.reason, "asked": asked, **outcome.detail}
     return run
 
 
@@ -144,13 +149,17 @@ def instructions(_current, monkeypatch):
 
 @pytest.fixture
 def job(_current, monkeypatch):
-    """`await job(case="ok", resume=None, *, sequence="refresh", params=None)`: the sequence on the facade, the `SequenceResult`.
+    """`await job(case="ok", resume=None, *, sequence="refresh", params=None, answers=None)`: the sequence on the facade, the
+    `SequenceResult`, with a person who gives `answers` in order (none: nobody; what they were asked is in `asked()`).
     `sent(node)` then gives what the backend was sent. Every run of a test keeps its directory in one `runs/`, so one journal holds them all and `resume` (a run id) finds the
     run it names."""
-    async def job(case: str = "ok", resume: str | None = None, *, sequence: str = "refresh", params: dict | None = None):
+    async def job(case: str = "ok", resume: str | None = None, *, sequence: str = "refresh", params: dict | None = None,
+                  answers: list[str] | None = None):
         corpus: Corpus = _current["corpus"]
         scripted = _scripted(monkeypatch, corpus, case)
-        async with _open(corpus, {**scripted, **(params or {})}) as harness:
+        person = ScriptedPerson(answers) if answers is not None else None
+        _current["person"] = person
+        async with _open(corpus, {**scripted, **(params or {})}, person) as harness:
             try:
                 if resume:
                     return await harness.sequences.resume(resume)
@@ -173,6 +182,15 @@ def sent(_current):
     def sent(node: str) -> list[str]:
         return _current["sent"].get(node, [])
     return sent
+
+
+@pytest.fixture
+def asked(_current):
+    """`asked() -> list[str]`: the questions the person was asked in the last `job` of this test, in order."""
+    def asked() -> list[str]:
+        person = _current.get("person")
+        return person.asked if person else []
+    return asked
 
 
 @pytest.fixture

@@ -403,3 +403,70 @@ async def test_check_upstream_exits_behind_when_the_source_is_behind(corpus, run
 async def test_the_head_check_reads_stdout_and_an_empty_one_is_an_error(corpus, instructions):
     text = await filled_procedure(instructions, "sources/check-upstream", {})
     assert "STDOUT" in text and "no such branch" in text and "stderr" in text
+
+
+def test_show_declares_its_contract(instance):   # backlog 46
+    node = instance.nodes["graph/show"]
+    assert set(node.contract.outputs) == {"concepts", "relationships", "report"}
+    assert node.contract.exits == ("shown", "failed") and node.allowed_tools == ("graph_overview",)
+
+
+def test_add_concept_declares_its_contract_and_never_writes_yaml_itself(instance):   # AUTH-1
+    node = instance.nodes["graph/add-concept"]
+    assert set(node.contract.inputs) == {"label"} and set(node.contract.outputs) == {"graph_changes", "graph_issues"}
+    assert node.contract.exits == ("added", "declined", "failed")
+    assert [c.tool for c in node.preconditions] == ["graph_writable"]
+    assert not {"files__write_file", "files__edit_file", "shell__run", "corpus_apply"} & set(node.allowed_tools)
+
+
+async def test_add_concept_on_a_v1_graph_stops_at_its_precondition(corpus, run):   # E11
+    graph = corpus.path / "graph.yaml"
+    graph.write_text(graph.read_text().replace("schema_version: 2", "schema_version: 1"))
+    before = graph.read_text()
+    result = await run("graph/add-concept", {"label": "Lazy API"})
+    assert result["outcome"] == "failed" and result["message"] == "graph.yaml is schema version 1: migrate it first"
+    assert graph.read_text() == before
+
+
+async def test_an_existing_concept_ends_declined(corpus, run):   # E6
+    before = (corpus.path / "graph.yaml").read_text()
+    result = await run("graph/add-concept", {"label": "Concept"}, case="concept_exists", answers=["stop"])
+    assert result["outcome"] == "declined" and len(result["asked"]) == 1
+    assert (corpus.path / "graph.yaml").read_text() == before
+
+
+def test_relate_declares_its_contract(instance):
+    node = instance.nodes["graph/relate"]
+    assert set(node.contract.inputs) == {"from", "to", "type", "evidence"}
+    assert set(node.contract.outputs) == {"graph_changes", "graph_issues"}
+    assert node.contract.exits == ("related", "nothing-to-relate", "declined", "failed")
+    assert [c.tool for c in node.preconditions] == ["graph_exists", "graph_writable"]
+    assert not {"files__write_file", "files__edit_file", "shell__run", "corpus_apply"} & set(node.allowed_tools)
+
+
+async def test_relate_refuses_an_unknown_concept_and_writes_nothing(corpus, run):   # E8
+    before = (corpus.path / "graph.yaml").read_text()
+    result = await run("graph/relate", {"from": "concept", "to": "streaming", "type": "see-also"}, case="relate_unknown")
+    assert result["outcome"] == "declined"
+    assert (corpus.path / "graph.yaml").read_text() == before
+
+
+async def test_relate_without_a_graph_stops_at_its_precondition(corpus, run):
+    (corpus.path / "graph.yaml").unlink()
+    result = await run("graph/relate", {})
+    assert result["outcome"] == "failed" and result["message"] == "The corpus has no graph.yaml."
+
+
+def test_enhance_declares_its_contract(instance):   # AUTH-1
+    node = instance.nodes["index/enhance"]
+    assert set(node.contract.inputs) == {"topic", "sources"}
+    assert set(node.contract.outputs) == {"added_ids", "searched", "skipped_paths"}
+    assert node.contract.exits == ("added", "nothing-found", "declined", "failed")
+    assert not {"files__write_file", "files__edit_file", "add_concept"} & set(node.allowed_tools)
+
+
+async def test_enhance_with_nothing_new_writes_nothing(corpus_stale, run):   # E3
+    before = (corpus_stale.path / "index.yaml").read_text()
+    result = await run("index/enhance", {"topic": "version", "sources": "all"}, case="enhance_nothing")
+    assert result["outcome"] == "nothing-found" and result["asked"] == []
+    assert (corpus_stale.path / "index.yaml").read_text() == before

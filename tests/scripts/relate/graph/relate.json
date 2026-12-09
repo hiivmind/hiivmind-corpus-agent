@@ -1,0 +1,6 @@
+[
+  [["relationship_candidates", {}]],
+  [["ask", {"question": "These concepts look related - answer each with confirm, a type, or skip:\n1. lazy-api → streaming   Reason: shared tags: core, fast   Suggested: see-also"}]],
+  [["add_relationships", {"relationships": [{"from": "lazy-api", "type": "see-also", "to": "streaming"}]}]],
+  [["exit", {"outcome": "related"}]]
+]

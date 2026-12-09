@@ -1,0 +1,4 @@
+[
+  [["add_relationships", {"relationships": [{"from": "concept", "type": "see-also", "to": "streaming"}]}]],
+  [["exit", {"outcome": "declined", "outputs": {"reason": "streaming is not a concept of this corpus"}}]]
+]

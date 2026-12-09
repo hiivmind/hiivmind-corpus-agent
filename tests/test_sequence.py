@@ -330,3 +330,57 @@ async def test_graph_validate_without_a_graph_fails(corpus, job):           # ex
     r = await job(sequence="validate-graph")
     assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary
     assert r.record.end_state == "failed" and names(r) == ["checks"]
+
+
+async def test_show_graph_walks_and_reports(corpus, job):                   # E4
+    r = await job(sequence="show-graph")
+    assert r.end == "done" and names(r) == ["checks", "graph/show"] and outcomes(r)["graph/show"] == "shown"
+    assert (r.facts["concepts"], r.facts["relationships"]) == (1, 0)
+    assert r.facts["report"].startswith("Concepts (1):\n  concept — 3 entries")
+
+
+async def test_show_graph_without_a_graph_stops_at_its_check(corpus, job):
+    (corpus.path / "graph.yaml").unlink()
+    corpus._save("test: no graph")
+    r = await job(sequence="show-graph")
+    assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary and names(r) == ["checks"]
+
+
+async def test_add_concept_writes_and_publishes_on_its_own_branch(corpus, job, asked, today):   # E5
+    r = await job("add_concept", sequence="add-concept", answers=["Lazy API", "1", "keep"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "graph/add-concept", "embeddings/embed", "repo/publish"]
+    assert len(asked()) == 3
+    assert r.facts["graph_changes"] == {"concepts": ["lazy-api"], "relationships": []} and r.facts["work"] == "add-concept"
+    branch = f"automated/corpus-refresh-test-add-concept-{today}"
+    assert corpus.git("show", "--name-only", "--format=%s", branch).split("\n")[0] == f"corpus: add-concept {today}"
+    graph = corpus.git("show", f"{branch}:hiivmind-corpus-test/graph.yaml")
+    assert "lazy-api:" in graph and "label: Lazy API" in graph
+    index = corpus.git("show", f"{branch}:hiivmind-corpus-test/index.yaml")
+    assert "- concept\n      - lazy-api" in index
+
+
+async def test_relate_confirms_the_candidates_in_one_question(corpus, job, asked, today):   # E7, AUTH-9
+    from hiivmind_corpus_lib import Corpus as Opened
+    graph = Opened.open(corpus.path).graph
+    assert graph.add_concept("Lazy API", "D", ["core", "fast"], []).ok and graph.add_concept("Streaming", "S", ["core", "fast"], []).ok
+    corpus._save("test: two concepts that share tags")
+    r = await job("relate", sequence="relate-concepts", answers=["1 confirm"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "graph/relate", "repo/publish"] and len(asked()) == 1
+    assert r.facts["graph_changes"] == {"concepts": [], "relationships": [["lazy-api", "see-also", "streaming"]]}
+    branch = f"automated/corpus-refresh-test-relate-{today}"
+    written = corpus.git("show", f"{branch}:hiivmind-corpus-test/graph.yaml")
+    assert "from: lazy-api" in written and "origin: manual" in written
+
+
+async def test_enhance_adds_the_chosen_file_and_the_tail_scans_it(corpus_drafts, job, asked, tool_results, today):   # E1, E2
+    corpus_drafts.set_last_sha(corpus_drafts.upstream_head)   # the checkout then has d.md (no entry) and drafts/e.md (skipped)
+    r = await job("enhance", sequence="enhance", answers=["new", "1"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "sources/checkout", "index/enhance", FRAGMENT] and len(asked()) == 2
+    [(_, sorted_paths)] = tool_results("unindexed_files")
+    assert sorted_paths == {"new": ["d.md"], "indexed": ["a.md"], "skipped": ["drafts/e.md"]}   # AUTH-3
+    assert subject(corpus_drafts, r) == f"corpus: enhance {today}"
+    entry = committed_entries(corpus_drafts, r)["docs:d.md"]
+    assert entry["stale"] is False and entry["summary"] == "The file d.md, added by enhance."

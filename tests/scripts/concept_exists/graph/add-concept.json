@@ -1,0 +1,5 @@
+[
+  [["concept_id", {"label": "Concept"}]],
+  [["ask", {"question": "The concept `concept` exists already. Give another label, or say stop."}]],
+  [["exit", {"outcome": "declined", "outputs": {"reason": "the person stopped: concept exists"}}]]
+]

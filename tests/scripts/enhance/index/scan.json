@@ -1,0 +1,5 @@
+[
+  [["locate_files", {"source": "docs", "files": ["d.md"]}]],
+  [["files__read_text_file", {"path": "@CORPUS@/.source/docs/docs/d.md"}]],
+  [["exit", {"outcome": "done", "outputs": {"entries": [{"path": "d.md", "title": "D", "summary": "The file d.md, added by enhance.", "tags": ["test"], "keywords": ["d"], "category": "reference"}]}}]]
+]

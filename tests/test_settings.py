@@ -52,14 +52,15 @@ def test_a_missing_setting_stops_the_run_before_it_starts_and_names_it(tmp_path)
 def test_the_instance_loads(instance):
     assert set(instance.nodes) == {
         "sources/update", "index/scan", "index/merge-scans", "graph/assign-concepts", "index/verify", "embeddings/embed", "repo/publish", "sources/checkout", "corpus/report-status", "index/migrate",
-        "graph/validate", "repo/prepare-base", "sources/check-upstream",
+        "graph/validate", "repo/prepare-base", "sources/check-upstream", "graph/show", "graph/add-concept", "graph/relate",
+        "index/enhance",
     } and instance.backend == "langgraph"
 
 
 async def test_the_instance_loads_and_offers_each_declared_tool(corpus):
     async with agent_core.open(INSTANCE_YAML, backend="scripted", settings=[corpus.settings_file]) as harness:
         functions, servers = set(harness.instance.functions), set(harness.instance.servers)
-        assert len(functions) == 26 and servers == {"shell", "files"}
+        assert len(functions) == 34 and servers == {"shell", "files"}
         for name, node in harness.instance.nodes.items():
             for tool in node.allowed_tools:
                 assert tool in functions or tool.partition("__")[0] in servers, f"{name}: {tool}"

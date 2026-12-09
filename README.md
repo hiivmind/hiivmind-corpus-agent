@@ -7,10 +7,11 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | Path | What it holds |
 |---|---|
 | `instance.yaml` | the instance: backend, servers, settings class, and the tools `agent_core.open` registers through `harness.tools.register` |
-| `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`), `graph/` (`assign-concepts`, `validate`), `embeddings/` (`embed`), `corpus/` (`report-status`): 13 nodes |
+| `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`, `enhance`), `graph/` (`assign-concepts`, `validate`, `show`, `add-concept`, `relate`), `embeddings/` (`embed`), `corpus/` (`report-status`): 17 nodes |
 | `includes/<module>/` | prose pulled in with `{{include includes/...}}`, in the same folders: the documents of `hiivmind-corpus-lib` (`index/fields.md`, `index/entry-metadata.md`, `sources/freshness.md`, `graph/schema.md`, `embeddings/patterns.md`) and the git procedures (`sources/git.md`, `sources/upstream-head.md`) |
 | `tools/corpus.py` | the 22 tools: thin functions over `Corpus` of `hiivmind-corpus-lib` (`hiivmind_corpus_lib`) |
 | `tools/records.py` | 4 tools over the corpus's records (`hiivmind_corpus_lib.records`, on agent-tools' records): `corpus_get`, `corpus_list`, `corpus_apply` (create, update, delete; all or none) and `corpus_validate` |
+| `tools/authoring.py` | 8 tools for the authoring nodes: `graph_overview`, `graph_writable`, `concept_id`, `search_entries`, `add_concept` and `add_relationships` (one write that adds no error to the graph, or none), `relationship_candidates`, `unindexed_files` |
 | `topology.yaml` | the nodes, the fragment `enrich-and-publish` and the sequences |
 | `settings.py`, `config/*.yaml` | the settings class and one settings file per corpus, over `config/base.yaml` |
 | `POLICY.md` | the policy: no force push, no history rewrite |
@@ -24,11 +25,11 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 
 Folders are nouns, for what a node works on; nodes and sequences are verbs. A node's name carries its folder (`index/scan`); a sequence's does not.
 
-The sequences are `refresh`, `report-status`, `enrich`, `migrate` and `validate-graph`. Checks make no model call: `validate-graph` checks that the corpus has a `graph.yaml`, `report-status` has no checks, and `refresh`, `enrich` and `migrate` hold theirs in their `-prepared` sequences.
+The sequences are `refresh`, `report-status`, `enrich`, `migrate`, `validate-graph`, and the authoring workflows `show-graph`, `add-concept`, `relate-concepts` and `enhance`. Checks make no model call: `validate-graph` and `show-graph` check that the corpus has a `graph.yaml`, `report-status` has no checks, and `refresh`, `enrich`, `migrate`, `add-concept`, `relate-concepts` and `enhance` hold theirs in their `-prepared` sequences.
 
-`refresh`, `enrich` and `migrate` start at the node `repo/prepare-base`, which puts the corpus on its base branch, level with origin, and link to `refresh-prepared`, `enrich-prepared` and `migrate-prepared`: the core runs a sequence's checks before its start, so the checks of the `-prepared` sequence run on the prepared tree. `refresh-prepared` starts at `sources/check-upstream`; `enrich-prepared` and `migrate-prepared` start at `sources/checkout`.
+`refresh`, `enrich`, `migrate`, `add-concept`, `relate-concepts` and `enhance` start at the node `repo/prepare-base`, which puts the corpus on its base branch, level with origin, and link to their `-prepared` sequence: the core runs a sequence's checks before its start, so the checks of the `-prepared` sequence run on the prepared tree. `refresh-prepared` starts at `sources/check-upstream`; `enrich-prepared`, `migrate-prepared` and `enhance-prepared` start at `sources/checkout`; `add-concept-prepared` at `graph/add-concept` and `relate-concepts-prepared` at `graph/relate`. An authoring workflow sets `work`, so `repo/publish` commits on `<BRANCH_PREFIX>-<work>-<date>` and supersedes no pull request.
 
-`refresh`, `enrich` and `migrate` end in the same tail, declared once as the fragment `enrich-and-publish`: `index/scan` fans out over the stale batches, then `index/merge-scans`, `graph/assign-concepts`, `index/verify`, `embeddings/embed` and `repo/publish`. Each of the three sequences names the fragment. `repo/publish` is also named at sequence level in `refresh`, so a skipped `sources/update` still publishes.
+`refresh`, `enrich`, `migrate` and `enhance` end in the same tail, declared once as the fragment `enrich-and-publish`: `index/scan` fans out over the stale batches, then `index/merge-scans`, `graph/assign-concepts`, `index/verify`, `embeddings/embed` and `repo/publish`. Each of these sequences names the fragment. `repo/publish` is also named at sequence level in `refresh`, so a skipped `sources/update` still publishes.
 
 ## Run a sequence
 

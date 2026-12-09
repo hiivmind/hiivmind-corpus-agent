@@ -13,7 +13,7 @@ INPUTS = (
     "sources", "index_changes", "removed_ids", "enriched_ids", "skipped_entries", "index_errors", "scans_failures",
     "concepts_assigned", "new_concept_candidates", "verification", "embeddings", "embeddings_lag",
     "update_errors", "concept_errors", "verify_errors", "embed_errors", "migrated", "migrate_skipped", "strategy",
-    "excluded_paths",
+    "excluded_paths", "work", "graph_changes", "graph_issues",
 )
 
 
@@ -60,6 +60,25 @@ async def test_publish_with_push_on_opens_the_pull_request_and_closes_the_supers
     assert close[:5] == ["pr", "close", "12", "--repo", "test/test"] and "--delete-branch" in close
     assert corpus_pushing.git("ls-remote", "--heads", "origin", branch).split()[1] == f"refs/heads/{branch}"
     assert corpus_pushing.git("branch", "--show-current") == "main"
+
+
+async def test_an_authoring_publish_names_its_branch_and_skips_superseding(corpus, instructions):   # design §3.5, AUTH-10
+    from tests.test_nodes import filled_procedure
+    text = await filled_procedure(instructions, "repo/publish", {"work": "add-concept"})
+    assert "- Work: add-concept" in text
+    assert 'If "Work" is given (it does not read "not given"), skip steps 4 and 5' in text
+    assert "-<work>-<today>`" in text and "`corpus: <work> <today>` when Work is given" in text
+
+
+async def test_an_authoring_publish_closes_no_pull_request(corpus_pushing, run, today):   # E12, Review Focus 5
+    old = f"automated/corpus-refresh-test-{(date.today() - timedelta(days=4)).isoformat()}"
+    corpus_pushing.set_gh_open_prs([{"number": 12, "createdAt": "2026-11-12T02:00:00Z"}], branch=old)
+    corpus_pushing.write("graph.yaml", corpus_pushing.path.joinpath("graph.yaml").read_text() + "# a concept\n")
+    result = await run("repo/publish", {"work": "add-concept"}, case="publish_authoring")
+    branch = f"automated/corpus-refresh-test-add-concept-{today}"
+    assert result["outcome"] == "published" and result["outputs"]["superseded_prs"] == []
+    assert [c[:2] for c in gh_calls()] == [["pr", "create"]]
+    assert corpus_pushing.git("ls-remote", "--heads", "origin", branch).split()[1] == f"refs/heads/{branch}"
 
 
 def test_publish_names_both_refusals_and_times_every_command():
