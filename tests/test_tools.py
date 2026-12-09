@@ -22,6 +22,9 @@ SHOWN = {   # each tool and the arguments the model gives it
     "verify_previews": ["entry_ids"], "embeddings_status": [], "embeddings_lag": [], "embed": [],
     "migrate_index": [], "validate_graph": [],
     "corpus_get": ["collection", "key"], "corpus_list": ["collection"], "corpus_apply": ["operations"], "corpus_validate": [],
+    "graph_overview": [], "graph_writable": [], "concept_id": ["label"], "search_entries": ["query", "top_k"],
+    "add_concept": ["label", "description", "tags", "entry_ids"], "add_relationships": ["relationships"],
+    "relationship_candidates": [], "unindexed_files": ["source", "paths"],
 }
 
 

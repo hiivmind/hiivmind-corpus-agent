@@ -36,3 +36,11 @@ tools:
   corpus_list: tools.records:corpus_list
   corpus_apply: tools.records:corpus_apply
   corpus_validate: tools.records:corpus_validate
+  graph_overview: tools.authoring:graph_overview
+  graph_writable: tools.authoring:graph_writable
+  concept_id: tools.authoring:concept_id
+  search_entries: tools.authoring:search_entries
+  add_concept: tools.authoring:add_concept
+  add_relationships: tools.authoring:add_relationships
+  relationship_candidates: tools.authoring:relationship_candidates
+  unindexed_files: tools.authoring:unindexed_files

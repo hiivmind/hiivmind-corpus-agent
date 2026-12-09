@@ -11,6 +11,7 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | `includes/<module>/` | prose pulled in with `{{include includes/...}}`, in the same folders: the documents of `hiivmind-corpus-lib` (`index/fields.md`, `index/entry-metadata.md`, `sources/freshness.md`, `graph/schema.md`, `embeddings/patterns.md`) and the git procedures (`sources/git.md`, `sources/upstream-head.md`) |
 | `tools/corpus.py` | the 22 tools: thin functions over `Corpus` of `hiivmind-corpus-lib` (`hiivmind_corpus_lib`) |
 | `tools/records.py` | 4 tools over the corpus's records (`hiivmind_corpus_lib.records`, on agent-tools' records): `corpus_get`, `corpus_list`, `corpus_apply` (create, update, delete; all or none) and `corpus_validate` |
+| `tools/authoring.py` | 8 tools for the authoring nodes: `graph_overview`, `graph_writable`, `concept_id`, `search_entries`, `add_concept` and `add_relationships` (one write that adds no error to the graph, or none), `relationship_candidates`, `unindexed_files` |
 | `topology.yaml` | the nodes, the fragment `enrich-and-publish` and the sequences |
 | `settings.py`, `config/*.yaml` | the settings class and one settings file per corpus, over `config/base.yaml` |
 | `POLICY.md` | the policy: no force push, no history rewrite |
