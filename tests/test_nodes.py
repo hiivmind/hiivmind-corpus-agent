@@ -403,3 +403,9 @@ async def test_check_upstream_exits_behind_when_the_source_is_behind(corpus, run
 async def test_the_head_check_reads_stdout_and_an_empty_one_is_an_error(corpus, instructions):
     text = await filled_procedure(instructions, "sources/check-upstream", {})
     assert "STDOUT" in text and "no such branch" in text and "stderr" in text
+
+
+def test_show_declares_its_contract(instance):   # backlog 46
+    node = instance.nodes["graph/show"]
+    assert set(node.contract.outputs) == {"concepts", "relationships", "report"}
+    assert node.contract.exits == ("shown", "failed") and node.allowed_tools == ("graph_overview",)

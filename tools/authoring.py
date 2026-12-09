@@ -9,6 +9,7 @@ from pathlib import Path
 
 from hiivmind_corpus_lib import Corpus
 from hiivmind_corpus_lib.markdown import slug
+from hiivmind_corpus_lib.schema import stamp
 
 from .records import _plain
 
@@ -33,10 +34,32 @@ def _write(result) -> dict:
     return {"ok": result.ok, **{k: v for k, v in out.items() if v}}
 
 
-def graph_overview(settings) -> dict:
+def _report(overview) -> str:
+    """The overview as a person reads it (the plugin's `graph show`)."""
+    def plural(n: int, one: str, many: str) -> str:
+        return f"{n} {one if n == 1 else many}"
+
+    lines = [f"Concepts ({len(overview.concepts)}):"]
+    for c in overview.concepts:
+        tags = f", tags: [{', '.join(c.tags)}]" if c.tags else ""
+        lines.append(f"  {c.id} — {plural(c.entries, 'entry', 'entries')}{tags}")
+    rels = overview.relationships
+    lines.append(f"Relationships ({len(rels)})" + (":" if rels else ""))
+    lines += [f"  {r.from_} → {r.to} ({r.type}) [{r.origin}]" for r in rels]
+    meta = overview.meta
+    when = stamp(meta.generated_at) if meta is not None and meta.generated_at is not None else "not recorded"
+    lines.append(f"Generated: {when} | {plural(len(overview.concepts), 'concept', 'concepts')} | "
+                 f"{plural(len(rels), 'relationship', 'relationships')}")
+    return "\n".join(lines)
+
+
+def graph_overview(settings, state) -> dict:
     """graph.yaml at a glance: its schema version, each concept (id, label, description, tags, and how many entries name
-    it), each relationship (from, type, to, origin, evidence) and its meta."""
+    it), each relationship (from, type, to, origin, evidence) and its meta. Records `concepts` and `relationships` (the
+    counts) and `report` (the overview as a person reads it) in this node's outputs itself."""
     overview = _open(settings).graph.overview()
+    state.update({"concepts": len(overview.concepts), "relationships": len(overview.relationships),
+                  "report": _report(overview)})
     return _plain({
         "schema_version": overview.schema_version,
         "concepts": [dataclasses.asdict(c) for c in overview.concepts],

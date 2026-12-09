@@ -44,3 +44,11 @@ async def test_candidates_and_unindexed_files(instance, corpus):
     assert all(set(c) == {"from", "to", "reasons"} for c in candidates)
     assert await call(instance, corpus, "unindexed_files", source="docs", paths=["a.md", "zzz.md"]) == {
         "new": ["zzz.md"], "indexed": ["a.md"], "skipped": []}
+
+
+async def test_the_overview_records_the_report_a_person_reads(instance, corpus):   # E4
+    state: dict = {}
+    await tools(instance, corpus.settings).call("graph_overview", {}, state)
+    assert (state["concepts"], state["relationships"]) == (1, 0)
+    assert state["report"] == ("Concepts (1):\n  concept — 3 entries, tags: [test]\nRelationships (0)\n"
+                               "Generated: 2026-01-01T00:00:00Z | 1 concept | 0 relationships")

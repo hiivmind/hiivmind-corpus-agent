@@ -7,7 +7,7 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | Path | What it holds |
 |---|---|
 | `instance.yaml` | the instance: backend, servers, settings class, and the tools `agent_core.open` registers through `harness.tools.register` |
-| `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`), `graph/` (`assign-concepts`, `validate`), `embeddings/` (`embed`), `corpus/` (`report-status`): 13 nodes |
+| `nodes/<module>/<verb>.md` | one instruction file per node, in a folder for what it works on; the node's name is the path without `nodes/` and `.md`. `repo/` (`prepare-base`, `publish`), `sources/` (`check-upstream`, `checkout`, `update`), `index/` (`scan`, `merge-scans`, `verify`, `migrate`), `graph/` (`assign-concepts`, `validate`, `show`), `embeddings/` (`embed`), `corpus/` (`report-status`): 14 nodes |
 | `includes/<module>/` | prose pulled in with `{{include includes/...}}`, in the same folders: the documents of `hiivmind-corpus-lib` (`index/fields.md`, `index/entry-metadata.md`, `sources/freshness.md`, `graph/schema.md`, `embeddings/patterns.md`) and the git procedures (`sources/git.md`, `sources/upstream-head.md`) |
 | `tools/corpus.py` | the 22 tools: thin functions over `Corpus` of `hiivmind-corpus-lib` (`hiivmind_corpus_lib`) |
 | `tools/records.py` | 4 tools over the corpus's records (`hiivmind_corpus_lib.records`, on agent-tools' records): `corpus_get`, `corpus_list`, `corpus_apply` (create, update, delete; all or none) and `corpus_validate` |
@@ -25,7 +25,7 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 
 Folders are nouns, for what a node works on; nodes and sequences are verbs. A node's name carries its folder (`index/scan`); a sequence's does not.
 
-The sequences are `refresh`, `report-status`, `enrich`, `migrate` and `validate-graph`. Checks make no model call: `validate-graph` checks that the corpus has a `graph.yaml`, `report-status` has no checks, and `refresh`, `enrich` and `migrate` hold theirs in their `-prepared` sequences.
+The sequences are `refresh`, `report-status`, `enrich`, `migrate`, `validate-graph` and `show-graph`. Checks make no model call: `validate-graph` and `show-graph` check that the corpus has a `graph.yaml`, `report-status` has no checks, and `refresh`, `enrich` and `migrate` hold theirs in their `-prepared` sequences.
 
 `refresh`, `enrich` and `migrate` start at the node `repo/prepare-base`, which puts the corpus on its base branch, level with origin, and link to `refresh-prepared`, `enrich-prepared` and `migrate-prepared`: the core runs a sequence's checks before its start, so the checks of the `-prepared` sequence run on the prepared tree. `refresh-prepared` starts at `sources/check-upstream`; `enrich-prepared` and `migrate-prepared` start at `sources/checkout`.
 

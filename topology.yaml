@@ -14,6 +14,7 @@ nodes:
   # graph: graph.yaml and the entries' concepts
   - {name: graph/assign-concepts, path: nodes/graph/assign-concepts.md}
   - {name: graph/validate, path: nodes/graph/validate.md}
+  - {name: graph/show, path: nodes/graph/show.md}
   # embeddings: index-embeddings.lance
   - {name: embeddings/embed, path: nodes/embeddings/embed.md}
   # corpus: the corpus as a whole
@@ -108,3 +109,11 @@ sequences:
       - {tool: graph_exists, message: "The corpus has no graph.yaml."}
     transitions:
       graph/validate: {valid: end, invalid: end, skipped: end, failed: end}
+
+  show-graph:
+    description: Show one corpus's concept graph.
+    start: graph/show
+    checks:
+      - {tool: graph_exists, message: "The corpus has no graph.yaml."}
+    transitions:
+      graph/show: {shown: end, skipped: end, failed: end}

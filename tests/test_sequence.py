@@ -330,3 +330,17 @@ async def test_graph_validate_without_a_graph_fails(corpus, job):           # ex
     r = await job(sequence="validate-graph")
     assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary
     assert r.record.end_state == "failed" and names(r) == ["checks"]
+
+
+async def test_show_graph_walks_and_reports(corpus, job):                   # E4
+    r = await job(sequence="show-graph")
+    assert r.end == "done" and names(r) == ["checks", "graph/show"] and outcomes(r)["graph/show"] == "shown"
+    assert (r.facts["concepts"], r.facts["relationships"]) == (1, 0)
+    assert r.facts["report"].startswith("Concepts (1):\n  concept — 3 entries")
+
+
+async def test_show_graph_without_a_graph_stops_at_its_check(corpus, job):
+    (corpus.path / "graph.yaml").unlink()
+    corpus._save("test: no graph")
+    r = await job(sequence="show-graph")
+    assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary and names(r) == ["checks"]
