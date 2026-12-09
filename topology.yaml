@@ -23,9 +23,9 @@ exits:
   declined: route
   failed: route
 fragments:
-  # The tail `refresh`, `enrich` and `migrate` share: index/scan over the stale batches, then index/merge-scans, graph/assign-concepts, index/verify, embeddings/embed, repo/publish.
+  # The tail `refresh`, `enrich`, `migrate` and `enhance` share: index/scan over the stale batches, then index/merge-scans, graph/assign-concepts, index/verify, embeddings/embed, repo/publish.
   enrich-and-publish:
-    inputs: [sources, index_changes, removed_ids, update_errors, migrated, migrate_skipped, strategy, excluded_paths]
+    inputs: [sources, index_changes, removed_ids, update_errors, migrated, migrate_skipped, strategy, excluded_paths, work]
     outputs: [enriched_ids, skipped_entries, index_errors, scans_failures, branch, pr_url, superseded_prs]
     exits: [published, committed, nothing-to-publish, failed]
     # `max_concurrency` is how many index/scan runs go at once (the core's default is 4): the API key refused 3 of 4 at once with 429 "concurrent connections".
