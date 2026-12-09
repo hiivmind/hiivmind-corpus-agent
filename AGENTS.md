@@ -28,5 +28,5 @@ Hatch owns every environment; `hatch.toml` declares them. Do not make a virtual 
 - `hatch run test-model tests/model`: calls a model and costs money.
 - `hatch run ruff:check`.
 - `hatch run job <sequence> --settings config/<corpus>.yaml ...` and `hatch run session ...`: live runs.
-- A dependency changes in `pyproject.toml` or `hatch.toml`; hatch syncs the environment on the next `hatch run`. To start an environment again: `hatch env remove <env>`, then `hatch env create <env>`.
+- A dependency changes in `pyproject.toml` or `hatch.toml`; hatch syncs the environment on the next `hatch run`. No lock file is kept: `uv.lock` is ignored. To start an environment again: `hatch env remove <env>`, then `hatch env create <env>`.
 - Run only the test files a change touches; the full suite once, before a pull request. CI runs it on every pull request.
