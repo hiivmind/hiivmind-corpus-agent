@@ -53,6 +53,7 @@ def test_the_instance_loads(instance):
     assert set(instance.nodes) == {
         "sources/update", "index/scan", "index/merge-scans", "graph/assign-concepts", "index/verify", "embeddings/embed", "repo/publish", "sources/checkout", "corpus/report-status", "index/migrate",
         "graph/validate", "repo/prepare-base", "sources/check-upstream", "graph/show", "graph/add-concept", "graph/relate",
+        "index/enhance",
     } and instance.backend == "langgraph"
 
 

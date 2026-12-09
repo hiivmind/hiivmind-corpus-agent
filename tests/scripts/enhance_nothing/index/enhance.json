@@ -1,0 +1,6 @@
+[
+  [["files__read_text_file", {"path": "@CORPUS@/config.yaml"}]],
+  [["shell__run", {"command": "cd @CORPUS@/.source/docs/docs && timeout 120 grep -ril --include='*.md' -e 'version' ."}]],
+  [["unindexed_files", {"source": "docs", "paths": ["a.md", "b.md", "c.md"]}]],
+  [["exit", {"outcome": "nothing-found", "outputs": {"added_ids": [], "searched": ["docs"], "skipped_paths": [], "reason": "Every file on 'version' is already in the index"}}]]
+]

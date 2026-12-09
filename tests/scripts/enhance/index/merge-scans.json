@@ -1,0 +1,4 @@
+[
+  [["merge_scans", {}]],
+  [["exit", {"outcome": "done", "outputs": {"enriched_ids": ["docs:d.md"], "skipped_entries": [], "index_errors": []}}]]
+]

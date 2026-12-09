@@ -11,6 +11,7 @@ nodes:
   - {name: index/merge-scans, path: nodes/index/merge-scans.md}
   - {name: index/verify, path: nodes/index/verify.md}
   - {name: index/migrate, path: nodes/index/migrate.md}
+  - {name: index/enhance, path: nodes/index/enhance.md}
   # graph: graph.yaml and the entries' concepts
   - {name: graph/assign-concepts, path: nodes/graph/assign-concepts.md}
   - {name: graph/validate, path: nodes/graph/validate.md}
@@ -155,3 +156,22 @@ sequences:
     transitions:
       graph/relate: {related: repo/publish, nothing-to-relate: end, declined: end, skipped: end, failed: end}
       repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}
+
+  enhance:
+    description: Add entries for files of one corpus's sources on a topic the person names, scan them, and commit them.
+    start: repo/prepare-base
+    inputs: {work: enhance}
+    transitions:
+      repo/prepare-base: {prepared: {link: enhance-prepared}, failed: end}
+
+  enhance-prepared:
+    description: The checks and steps of enhance that need the prepared repository.
+    start: sources/checkout
+    inputs: {work: enhance}
+    checks:
+      - {tool: index_is_v2, message: "The corpus has a v1 index: run the migrate sequence."}
+      - {tool: corpus_ready, message: "The corpus has no config.yaml, no source, or no built v2 index."}
+    transitions:
+      sources/checkout: {done: index/enhance, skipped: end, failed: end}
+      index/enhance: {added: enrich-and-publish, nothing-found: end, declined: end, skipped: end, failed: end}
+      enrich-and-publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}

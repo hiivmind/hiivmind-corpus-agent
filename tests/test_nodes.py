@@ -455,3 +455,18 @@ async def test_relate_without_a_graph_stops_at_its_precondition(corpus, run):
     (corpus.path / "graph.yaml").unlink()
     result = await run("graph/relate", {})
     assert result["outcome"] == "failed" and result["message"] == "The corpus has no graph.yaml."
+
+
+def test_enhance_declares_its_contract(instance):   # AUTH-1
+    node = instance.nodes["index/enhance"]
+    assert set(node.contract.inputs) == {"topic", "sources"}
+    assert set(node.contract.outputs) == {"added_ids", "searched", "skipped_paths"}
+    assert node.contract.exits == ("added", "nothing-found", "declined", "failed")
+    assert not {"files__write_file", "files__edit_file", "add_concept"} & set(node.allowed_tools)
+
+
+async def test_enhance_with_nothing_new_writes_nothing(corpus_stale, run):   # E3
+    before = (corpus_stale.path / "index.yaml").read_text()
+    result = await run("index/enhance", {"topic": "version", "sources": "all"}, case="enhance_nothing")
+    assert result["outcome"] == "nothing-found" and result["asked"] == []
+    assert (corpus_stale.path / "index.yaml").read_text() == before

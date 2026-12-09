@@ -372,3 +372,15 @@ async def test_relate_confirms_the_candidates_in_one_question(corpus, job, asked
     branch = f"automated/corpus-refresh-test-relate-{today}"
     written = corpus.git("show", f"{branch}:hiivmind-corpus-test/graph.yaml")
     assert "from: lazy-api" in written and "origin: manual" in written
+
+
+async def test_enhance_adds_the_chosen_file_and_the_tail_scans_it(corpus_drafts, job, asked, tool_results, today):   # E1, E2
+    corpus_drafts.set_last_sha(corpus_drafts.upstream_head)   # the checkout then has d.md (no entry) and drafts/e.md (skipped)
+    r = await job("enhance", sequence="enhance", answers=["new", "1"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "sources/checkout", "index/enhance", FRAGMENT] and len(asked()) == 2
+    [(_, sorted_paths)] = tool_results("unindexed_files")
+    assert sorted_paths == {"new": ["d.md"], "indexed": ["a.md"], "skipped": ["drafts/e.md"]}   # AUTH-3
+    assert subject(corpus_drafts, r) == f"corpus: enhance {today}"
+    entry = committed_entries(corpus_drafts, r)["docs:d.md"]
+    assert entry["stale"] is False and entry["summary"] == "The file d.md, added by enhance."
