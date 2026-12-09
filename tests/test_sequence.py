@@ -344,3 +344,17 @@ async def test_show_graph_without_a_graph_stops_at_its_check(corpus, job):
     corpus._save("test: no graph")
     r = await job(sequence="show-graph")
     assert r.end == "failed" and "The corpus has no graph.yaml." in r.summary and names(r) == ["checks"]
+
+
+async def test_add_concept_writes_and_publishes_on_its_own_branch(corpus, job, asked, today):   # E5
+    r = await job("add_concept", sequence="add-concept", answers=["Lazy API", "1", "keep"])
+    assert r.end == "done", r.summary
+    assert names(r) == ["repo/prepare-base", "checks", "graph/add-concept", "embeddings/embed", "repo/publish"]
+    assert len(asked()) == 3
+    assert r.facts["graph_changes"] == {"concepts": ["lazy-api"], "relationships": []} and r.facts["work"] == "add-concept"
+    branch = f"automated/corpus-refresh-test-add-concept-{today}"
+    assert corpus.git("show", "--name-only", "--format=%s", branch).split("\n")[0] == f"corpus: add-concept {today}"
+    graph = corpus.git("show", f"{branch}:hiivmind-corpus-test/graph.yaml")
+    assert "lazy-api:" in graph and "label: Lazy API" in graph
+    index = corpus.git("show", f"{branch}:hiivmind-corpus-test/index.yaml")
+    assert "- concept\n      - lazy-api" in index

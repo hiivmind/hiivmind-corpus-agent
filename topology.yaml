@@ -15,6 +15,7 @@ nodes:
   - {name: graph/assign-concepts, path: nodes/graph/assign-concepts.md}
   - {name: graph/validate, path: nodes/graph/validate.md}
   - {name: graph/show, path: nodes/graph/show.md}
+  - {name: graph/add-concept, path: nodes/graph/add-concept.md}
   # embeddings: index-embeddings.lance
   - {name: embeddings/embed, path: nodes/embeddings/embed.md}
   # corpus: the corpus as a whole
@@ -117,3 +118,22 @@ sequences:
       - {tool: graph_exists, message: "The corpus has no graph.yaml."}
     transitions:
       graph/show: {shown: end, skipped: end, failed: end}
+
+  # The authoring workflows that write start with `repo/prepare-base` and link to a `-prepared` sequence, as `refresh` does.
+  add-concept:
+    description: Add a concept to one corpus's graph, with the entries that belong to it, and commit it.
+    start: repo/prepare-base
+    inputs: {work: add-concept}
+    transitions:
+      repo/prepare-base: {prepared: {link: add-concept-prepared}, failed: end}
+
+  add-concept-prepared:
+    description: The checks and steps of add-concept that need the prepared repository.
+    start: graph/add-concept
+    inputs: {work: add-concept}
+    checks:
+      - {tool: index_is_v2, message: "The corpus has a v1 index: run the migrate sequence."}
+    transitions:
+      graph/add-concept: {added: embeddings/embed, declined: end, skipped: end, failed: end}
+      embeddings/embed: {done: repo/publish, deferred: repo/publish, skipped: repo/publish, failed: repo/publish}
+      repo/publish: {published: end, committed: end, nothing-to-publish: end, skipped: end, failed: end}

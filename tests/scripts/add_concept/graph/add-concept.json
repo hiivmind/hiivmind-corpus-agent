@@ -1,0 +1,10 @@
+[
+  [["ask", {"question": "What is the concept called?"}]],
+  [["concept_id", {"label": "Lazy API"}]],
+  [["embeddings_status", {}]],
+  [["files__read_text_file", {"path": "@CORPUS@/index.yaml"}]],
+  [["ask", {"question": "These entries look like Lazy API:\n1. docs:a.md (a)\n2. docs:b.md (b)\nWhich belong?"}]],
+  [["ask", {"question": "I'd describe Lazy API as \"Deferred execution\", with tags [lazy]. Keep, or change?"}]],
+  [["add_concept", {"label": "Lazy API", "description": "Deferred execution", "tags": ["lazy"], "entry_ids": ["docs:a.md"]}]],
+  [["exit", {"outcome": "added"}]]
+]

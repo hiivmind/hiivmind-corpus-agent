@@ -409,3 +409,27 @@ def test_show_declares_its_contract(instance):   # backlog 46
     node = instance.nodes["graph/show"]
     assert set(node.contract.outputs) == {"concepts", "relationships", "report"}
     assert node.contract.exits == ("shown", "failed") and node.allowed_tools == ("graph_overview",)
+
+
+def test_add_concept_declares_its_contract_and_never_writes_yaml_itself(instance):   # AUTH-1
+    node = instance.nodes["graph/add-concept"]
+    assert set(node.contract.inputs) == {"label"} and set(node.contract.outputs) == {"graph_changes", "graph_issues"}
+    assert node.contract.exits == ("added", "declined", "failed")
+    assert [c.tool for c in node.preconditions] == ["graph_writable"]
+    assert not {"files__write_file", "files__edit_file", "shell__run", "corpus_apply"} & set(node.allowed_tools)
+
+
+async def test_add_concept_on_a_v1_graph_stops_at_its_precondition(corpus, run):   # E11
+    graph = corpus.path / "graph.yaml"
+    graph.write_text(graph.read_text().replace("schema_version: 2", "schema_version: 1"))
+    before = graph.read_text()
+    result = await run("graph/add-concept", {"label": "Lazy API"})
+    assert result["outcome"] == "failed" and result["message"] == "graph.yaml is schema version 1: migrate it first"
+    assert graph.read_text() == before
+
+
+async def test_an_existing_concept_ends_declined(corpus, run):   # E6
+    before = (corpus.path / "graph.yaml").read_text()
+    result = await run("graph/add-concept", {"label": "Concept"}, case="concept_exists", answers=["stop"])
+    assert result["outcome"] == "declined" and len(result["asked"]) == 1
+    assert (corpus.path / "graph.yaml").read_text() == before

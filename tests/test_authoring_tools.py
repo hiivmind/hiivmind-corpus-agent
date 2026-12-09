@@ -52,3 +52,13 @@ async def test_the_overview_records_the_report_a_person_reads(instance, corpus):
     assert (state["concepts"], state["relationships"]) == (1, 0)
     assert state["report"] == ("Concepts (1):\n  concept — 3 entries, tags: [test]\nRelationships (0)\n"
                                "Generated: 2026-01-01T00:00:00Z | 1 concept | 0 relationships")
+
+
+async def test_the_graph_writes_record_what_they_changed(instance, corpus):   # P17: the node's outputs come from the tool
+    state: dict = {}
+    await tools(instance, corpus.settings).call(
+        "add_concept", {"label": "Lazy API", "description": "D", "tags": [], "entry_ids": ["docs:a.md"]}, state)
+    assert state == {"graph_changes": {"concepts": ["lazy-api"], "relationships": []}, "graph_issues": []}
+    await tools(instance, corpus.settings).call(
+        "add_relationships", {"relationships": [{"from": "concept", "type": "see-also", "to": "lazy-api"}]}, state)
+    assert state["graph_changes"] == {"concepts": [], "relationships": [["concept", "see-also", "lazy-api"]]}

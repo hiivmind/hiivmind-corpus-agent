@@ -26,8 +26,12 @@ def _relationship(rel) -> dict:
     return {"from": rel.from_, "type": rel.type, "to": rel.to, "origin": rel.origin, "evidence": rel.evidence}
 
 
-def _write(result) -> dict:
-    """A `GraphWrite` as the model reads it: `ok`, then each field that holds something."""
+def _write(result, state) -> dict:
+    """A `GraphWrite` as the model reads it: `ok`, then each field that holds something. A write that went through records
+    `graph_changes` and `graph_issues` in the node's outputs (P17)."""
+    if result.ok:
+        state.update({"graph_changes": {"concepts": list(result.concepts), "relationships": [list(r) for r in result.relationships]},
+                      "graph_issues": [_issue(i) for i in result.issues]})
     out = {"concepts": list(result.concepts), "relationships": [list(r) for r in result.relationships],
            "existing": [list(r) for r in result.existing], "members": list(result.members),
            "issues": [_issue(i) for i in result.issues], "reason": result.reason, "errors": [_issue(i) for i in result.errors]}
@@ -87,18 +91,20 @@ def search_entries(query: str, settings, top_k: int = 15) -> list[dict]:
     return [{"id": h.id, "score": h.score, "title": h.fields.get("title")} for h in hits]
 
 
-def add_concept(label: str, description: str, tags: list[str], entry_ids: list[str], settings) -> dict:
+def add_concept(label: str, description: str, tags: list[str], entry_ids: list[str], settings, state) -> dict:
     """Add a concept, its id made from the label, with the entries `entry_ids` as its members; each member keeps the
     concepts it has. All or nothing, and nothing when the write would add an error to the graph. Returns {ok, concepts,
-    members, issues} or {ok: false, reason, errors}."""
-    return _write(_open(settings).graph.add_concept(label, description, tags, entry_ids))
+    members, issues} or {ok: false, reason, errors}; when it wrote, records `graph_changes` and `graph_issues` in this
+    node's outputs itself."""
+    return _write(_open(settings).graph.add_concept(label, description, tags, entry_ids), state)
 
 
-def add_relationships(relationships: list[dict], settings) -> dict:
+def add_relationships(relationships: list[dict], settings, state) -> dict:
     """Add relationships between concepts, each {from, type, to, evidence?}, with origin manual. An end that is not a
     concept, or a type outside includes, depends-on, see-also, extends, contrast-with, refuses them all; one the graph
-    has already is listed in `existing`. Returns {ok, relationships, existing, issues} or {ok: false, reason, errors}."""
-    return _write(_open(settings).graph.add_relationships(relationships))
+    has already is listed in `existing`. Returns {ok, relationships, existing, issues} or {ok: false, reason, errors};
+    when it went through, records `graph_changes` and `graph_issues` in this node's outputs itself."""
+    return _write(_open(settings).graph.add_relationships(relationships), state)
 
 
 def relationship_candidates(settings) -> list[dict]:
