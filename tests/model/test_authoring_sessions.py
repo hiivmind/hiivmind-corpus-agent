@@ -4,7 +4,7 @@ Nothing leaves the machine: `PUSH` is false."""
 
 import pytest
 
-from tests.test_sessions import told_twice, two_concepts
+from tests.test_sessions import committed_entry, told_twice, two_concepts
 
 pytestmark = pytest.mark.model
 
@@ -32,9 +32,11 @@ def test_add_concept_in_a_session(corpus, run_session, today):
     assert told_twice(talked.transcript) == [], talked.why()
 
 
-def test_enhance_in_a_session(corpus_drafts, run_session):
+def test_enhance_in_a_session(corpus_drafts, run_session, today):
     corpus_drafts.set_last_sha(corpus_drafts.upstream_head)   # the checkout then has d.md, which has no entry
     talked = run_session(corpus_drafts, ["add entries on the topic 'new' from the docs source", "add d.md"])
     entered = [e for e in talked.transcript if e.get("sequence") == "enhance"]
     assert entered and entered[0]["end"] == "done", talked.why()
+    entry = committed_entry(corpus_drafts, "enhance", today, "docs:d.md")   # added, scanned and committed
+    assert entry is not None and entry["stale"] is False, talked.why()
     assert told_twice(talked.transcript) == [], talked.why()

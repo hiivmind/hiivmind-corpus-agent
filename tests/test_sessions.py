@@ -3,6 +3,7 @@ the topology's contract, the person's answers, and the transcript the session sa
 that enters what the brief does not offer is refused as the model is (agent-core SEQ-14, SEQ-15)."""
 
 import pytest
+import yaml
 
 PAIR = {"from": "lazy-api", "to": "streaming", "type": "see-also", "evidence": "docs:a.md"}
 NAMED = [   # graph/relate given the pair: no candidates, no question (its step 1)
@@ -33,6 +34,12 @@ def two_concepts(corpus) -> None:
     graph = Opened.open(corpus.path).graph
     assert graph.add_concept("Lazy API", "D", ["core", "fast"], []).ok and graph.add_concept("Streaming", "S", ["core", "fast"], []).ok
     corpus._save("test: two concepts")
+
+
+def committed_entry(corpus, work: str, today: str, entry: str) -> dict | None:
+    """The index entry `entry` as `work`'s branch of today committed it; None when the branch has no such entry."""
+    text = corpus.git("show", f"automated/corpus-refresh-test-{work}-{today}:hiivmind-corpus-test/index.yaml")
+    return next((e for e in yaml.safe_load(text)["entries"] if e["id"] == entry), None)
 
 
 def related_the_named_pair(corpus, transcript: list[dict], today: str) -> bool:
@@ -85,7 +92,7 @@ async def test_add_concept_in_a_session(corpus, session, today):   # E5 through 
     assert "label: Lazy API" in graph
 
 
-async def test_enhance_in_a_session(corpus_drafts, session):   # E1, E2 of the authoring design, through the session
+async def test_enhance_in_a_session(corpus_drafts, session, today):   # E1, E2 of the authoring design, through the session
     corpus_drafts.set_last_sha(corpus_drafts.upstream_head)
     transcript = await session(["deepen the corpus on new", "1"], "enhance",
                                routing=[[["enter", {"node": "enhance", "inputs": {"topic": "new"}}]]],
@@ -93,3 +100,6 @@ async def test_enhance_in_a_session(corpus_drafts, session):   # E1, E2 of the a
     assert {"sequence": "enhance", "inputs": {"topic": "new"}, "end": "done"} in transcript
     assert nodes(transcript)[:2] == ["repo/prepare-base", "sources/checkout"] and told_twice(transcript) == []
     assert told(transcript).count("These files on new have no entry:\n1. d.md\nWhich should I add?") == 1
+    assert [e["outcome"] for e in transcript if e.get("node") == "repo/publish"] == ["committed"]   # the tail ran to the end
+    entry = committed_entry(corpus_drafts, "enhance", today, "docs:d.md")
+    assert entry is not None and entry["stale"] is False and entry["summary"] == "The file d.md, added by enhance."
