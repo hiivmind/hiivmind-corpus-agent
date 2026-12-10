@@ -92,6 +92,26 @@ printf 'all\n' | hatch run session update-sources --settings config/polars.yaml 
 
 Session `session-20261207T055728Z-18abbb`: 2 min (05:57:35 to 05:59:35 UTC), status `ok`, exit 0. The node asked "Which sources should I update?", took `all`, ended `updated` after 18 model calls, and the session ended when its input closed. `runs/<id>/settings.json` holds the two files, made absolute, and the `CORPUS_PATH` param; `record.json`'s `settings_files` lists the same two. The source moved from `5075c53` to `bb50785`; the index went from 112 entries to 80: the 32 dropped are pages gone from `docs/source` upstream (the `polars-cloud` and `polars-on-premises` trees), and the pages still there were kept, stale where they changed. `config.yaml` came back with its keys in another order (`created_at`, `repo_owner`, `repo_name`) and its strings in double quotes. Nothing was committed or pushed.
 
+## Live jobs: the authoring workflows, one run each
+
+Run on 2026-12-09, with `hiivmind-agent-core` at `7ff837c` and this repository at `6e28203` (both `develop`, the authoring workflows merged). The model was `openai:gpt-6-luna` on the account credential. The corpus was the scratch Polars corpus in `~/agent-core-scratch/auth/`, with `PUSH=false`, nothing pushed. Its graph was valid, with 8 warnings for the `part-of` relationship type.
+
+```bash
+FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed hatch run job <sequence> --settings config/polars.yaml \
+  --settings ~/.config/agent-core/live.env \
+  --param CORPUS_PATH=$HOME/agent-core-scratch/auth/hiivmind-corpus-data/hiivmind-corpus-polars --param PUSH=false
+```
+
+Each ended `done`, with status `ok`:
+
+| Run | Steps | Model calls | What it did |
+|---|---|---|---|
+| `show-graph-20261209T082817Z-29612b` | checks `met`, `graph/show` `shown` | 2 | Counted the graph and wrote its report into the run's outputs. The job printed `run <id>` only, as a job prints a summary only when it is text (backlog 53). |
+| `add-concept-20261209T082846Z-5a76fc` | `repo/prepare-base`, checks, `graph/add-concept` `added`, `embeddings/embed` `deferred`, `repo/publish` `committed` | 33 | Added the concept `data-input-and-output` with 6 members, each keeping its earlier concepts. Committed on `automated/corpus-refresh-polars-add-concept-2026-12-09`. |
+| `relate-concepts-20261209T083259Z-80b19c` | `repo/prepare-base`, checks, `graph/relate` `nothing-to-relate` | 9 | No two concepts looked related that were not already, so nothing was written. |
+| `relate-concepts-20261209T083348Z-bc6611` | `repo/prepare-base`, checks, `graph/relate` `related`, `repo/publish` `committed` | 21 | Given `--input from=sql-interface --input type=see-also --input to=io-operations --input evidence=polars:user-guide/io/database.md`: wrote that relationship with origin `manual`. |
+| `enhance-20261209T083517Z-41cc19` | `repo/prepare-base`, checks, `sources/checkout`, `index/enhance` `added`, `enrich-and-publish` `committed` | 60 | Added `releases/upgrade/2.md` ("Version 2.0") as a pending entry; the scans read it, and the result was committed. |
+
 ## Live session: the four authoring workflows in one session
 
 Run on 2026-12-10, with `hiivmind-agent-core` at `ad998ef` and this repository at `dd0e7b6`, both on `feat/runtime-phase-1`. That is agent-core's runtime phase 1: DBOS launched once per process, which fixed the crash of 2026-12-09, when a session failed on its next input after any sequence. The model was `openai:gpt-6-luna` on the account credential. The corpus was the scratch Polars corpus in `~/agent-core-scratch/auth/`, with `PUSH=false`.
