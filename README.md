@@ -150,6 +150,26 @@ Session `session-20261210T121515Z-1ca5dc`: status `ok`, 23 model calls. Two requ
 
 The model session tests (`tests/model/test_authoring_sessions.py`) passed the same day on the same model: 4 passed in 6 min 53 s.
 
+## Live sessions on the session inbox: one process, and a process killed mid-sequence
+
+Run on 2026-12-10, with `hiivmind-agent-core` at `1e1d88a` on `feat/runtime-phase-2` (agent-core #18: runtime phase 2, the session inbox, session tasks and recovery) and this repository at `e242f04`, `develop`. Each line typed went to the session's inbox, and the terminal printed the transcript as it grew. The model, the corpus and the command were as in the sessions above.
+
+Session `session-20261210T173121Z-5a55e7` (E1), in one process:
+1. "show me the concept graph": `show-graph`. The report was printed: 19 concepts, 25 relationships.
+2. "add a concept called Expression Plugins": `add-concept`, after `repo/prepare-base`.
+   - Each question was printed with its unit, as `[graph/add-concept#3 Expression Plugins] …`.
+   - The node asked the concept's name, although it had been given (`What is the concept called?`).
+   - Of 15 entries offered, entries 1 and 5 were chosen, and the description was kept.
+   - `graph/add-concept` ended `added`, and `repo/publish` committed `a1a9201` on `automated/corpus-refresh-polars-add-concept-2026-12-11`, which adds `expression-plugins`.
+3. At the end of the input, the session was saved, `waiting` and not busy, with 5 messages read.
+
+Session `session-20261210T173428Z-d04e2f` (E3), killed and run again:
+1. "relate sql-interface to io-operations as see-also; the evidence is polars:user-guide/io/database.md": routing entered `relate-concepts` with the pair.
+2. Once `repo/prepare-base` had ended, the process was killed (`SIGKILL`, 17:34:51 UTC). The session was left busy, with the sequence in flight.
+3. `hatch run session --resume session-20261210T173428Z-d04e2f`, with nothing typed, carried the session on without a message. The sequence went on from its journal: `repo/prepare-base` did not run again, `graph/relate` ended `related`, and `repo/publish` committed `786b6cf` on `automated/corpus-refresh-polars-relate-2026-12-11`, which adds `sql-interface → io-operations` (see-also, origin `manual`, with the evidence). The session ended not busy, 63 s after the second start.
+
+The model session tests (`tests/model/test_authoring_sessions.py`) passed the same day on the same branch: 4 passed in 4 min 46 s. An earlier run that day had failed on the ChatGPT plan's usage limit (`openai.APIError`): each `agent-core run` exited 1 with the error.
+
 ## v0 runs
 
 Run on 2026-11-15 (local time; the run records' UTC times are 2026-11-14). Two passes: the first, 13:13 to 13:20 UTC, with commit `0ecf951`; the second, 13:33 to 13:40 UTC, after `b53deb0`, which made `apply_scan` keep the layout of `index.yaml`. Nothing was pushed and no pull request was opened.
