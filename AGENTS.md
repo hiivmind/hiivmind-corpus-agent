@@ -19,3 +19,14 @@ Check a proposed node set or node contract against P13–P18 before it goes to t
 ## Planning
 
 `../hiivmind-central/04.planning/hiivmind-agent-core/`: designs, plans, reviews and build records. Read `../hiivmind-central/AGENTS.md` before you change anything there.
+
+## Tooling
+
+Hatch owns every environment; `hatch.toml` declares them. Do not make a virtual environment, `pip install`, or run `uv sync`, `uv pip` or `uv run` against them: the `default` environment lives in `.venv`, and a direct sync strips its `openai` feature.
+
+- `hatch run test [args]`: the tests, on the scripted backend; no model.
+- `hatch run test-model tests/model`: calls a model and costs money.
+- `hatch run ruff:check`.
+- `hatch run job <sequence> --settings config/<corpus>.yaml ...` and `hatch run session ...`: live runs.
+- A dependency changes in `pyproject.toml` or `hatch.toml`; hatch syncs the environment on the next `hatch run`. No lock file is kept: `uv.lock` is ignored. To start an environment again: `hatch env remove <env>`, then `hatch env create <env>`.
+- Run only the test files a change touches; the full suite once, before a pull request. CI runs it on every pull request.
