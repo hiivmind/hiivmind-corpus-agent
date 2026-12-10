@@ -17,6 +17,14 @@ from tests.helpers import ROOT, ScriptedPerson
 INSTANCE_YAML = ROOT / "instance.yaml"
 Corpus.SCRIPTS = ROOT / "tests" / "scripts"
 
+
+@pytest.fixture(autouse=True)
+async def process_runtime():
+    """Each test has its own loop and journal: DBOS, one per process, ends with the test (agent-core's runtime design §3.1)."""
+    yield
+    agent_core.shutdown()
+
+
 @pytest.fixture
 def _current():
     """The corpus fixture of this test, for `run` and `job` to find. One test uses one corpus fixture."""
