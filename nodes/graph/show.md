@@ -8,6 +8,7 @@ outputs:
 exits: [shown, failed]
 allowed-tools: [graph_overview]
 context: none
+shows: [report]
 ---
 # Graph show
 

@@ -1,7 +1,11 @@
-"""The corpus fixtures (the `Corpus` of `tests/corpus_fixture.py`), and `run` and `job` for the nodes and the sequence, on the facade and the scripted backend."""
+"""The corpus fixtures (the `Corpus` of `tests/corpus_fixture.py`), and `run`, `job` and `session` for the nodes, the sequences and
+the session entry, on the facade and the scripted backend."""
 
 import json
+import shutil
+from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +14,7 @@ from agent_core.contracts.events import ModelRequested, ToolReturned
 from agent_core.core.instance import load_instance
 from agent_core.core.registry import provider
 from agent_core.core.settings import build_recipe, instance_class, retrieve
+from agent_core.stores.file import FileStore
 
 from tests.corpus_fixture import Corpus, make_corpus
 from tests.helpers import ROOT, ScriptedPerson
@@ -120,9 +125,9 @@ def _scripted(monkeypatch, corpus: Corpus, case: str | None, **tokens: str) -> d
     return {"SCRIPTS": scripts}
 
 
-def _open(corpus: Corpus, params: dict | None = None, person: ScriptedPerson | None = None):
+def _open(corpus: Corpus, params: dict | None = None, person: ScriptedPerson | None = None, instance: Path = INSTANCE_YAML):
     return agent_core.open(
-        INSTANCE_YAML, backend="scripted", settings=[corpus.settings_file], params=params, runs=corpus.base / "runs",
+        instance, backend="scripted", settings=[corpus.settings_file], params=params, runs=corpus.base / "runs",
         person=person,
     )
 
@@ -216,3 +221,37 @@ def tool_results(_current):
                 found.append((event.call.args, result))
         return found
     return tool_results
+
+
+def _copied(tmp_path: Path, topology: Callable[[str], str]) -> Path:
+    """A copy of the instance whose `topology.yaml` is `topology` of its text; its `instance.yaml`."""
+    root = tmp_path / "instance"
+    shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(
+        ".*", "__pycache__", "runs", "tests", "test-tmp", "README.md", "LICENSE", "AGENTS.md"))
+    (root / "topology.yaml").write_text(topology((ROOT / "topology.yaml").read_text()))
+    return root / "instance.yaml"
+
+
+@pytest.fixture
+def session(_current, monkeypatch, tmp_path):
+    """`await session(sentences, case="ok", *, routing, edit=None, topology=None)`: a session started with no name, on the
+    scripted backend, with a person who says `sentences` in order (each turn and each answer) and then leaves. `routing` is
+    the routing run's script; `edit` maps a node to a function of its filled script (a list of turns) that gives the script
+    to play; `topology` edits a copy of the instance's `topology.yaml` (a function of its text). The session's transcript,
+    as its store saved it."""
+    async def session(sentences: list[str], case: str = "ok", *, routing: list, edit: dict[str, Callable] | None = None,
+                      topology: Callable[[str], str] | None = None) -> list[dict]:
+        corpus: Corpus = _current["corpus"]
+        scripted = _scripted(monkeypatch, corpus, case)
+        scripts = Path(scripted["SCRIPTS"])
+        (scripts / "@routing.json").write_text(json.dumps(routing))
+        for node, change in (edit or {}).items():
+            file = scripts / f"{node}.json"
+            file.write_text(json.dumps(change(json.loads(file.read_text()))))
+        instance = INSTANCE_YAML if topology is None else _copied(tmp_path, topology)
+        person = ScriptedPerson(sentences)
+        _current["person"] = person
+        async with _open(corpus, scripted, person, instance) as harness:
+            result = await harness.sessions.start()
+        return FileStore(corpus.base / "runs").load(result.session_id)["transcript"]
+    return session

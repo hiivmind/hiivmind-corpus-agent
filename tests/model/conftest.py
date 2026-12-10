@@ -92,3 +92,48 @@ def run_job(request):
         return Ran(done.returncode, done.stdout, done.stderr, run_dir)
 
     return run_job
+
+
+@dataclass
+class Talked:
+    """One session through `agent-core run`: its exit code, what it printed, and the transcript its store saved."""
+
+    code: int
+    out: str
+    err: str
+    transcript: list
+
+    def told(self) -> list[str]:
+        return [e["agent"] for e in self.transcript if "agent" in e]
+
+    def why(self) -> str:
+        return f"exit code {self.code}\ntranscript {json.dumps(self.transcript, indent=1)}\nstderr: {self.err[-2000:]}"
+
+
+@pytest.fixture
+def run_session(request):
+    """`run_session(corpus, sentences)`: a session, `agent-core run instance.yaml`, with the corpus's settings file and the
+    LangGraph backend, in a subprocess whose standard input is `sentences`, one a line, and then ends (the person leaves).
+    The session's directory is moved under `runs/model-tests/<date>/<model>/<test>/`."""
+    name = re.sub(r"[^\w.-]", "_", request.node.name)
+    where = ROOT / "runs" / "model-tests" / date.today().isoformat() / MODEL / name
+    shutil.rmtree(where, ignore_errors=True)
+
+    def run_session(corpus, sentences: list[str]) -> Talked:
+        command = [
+            sys.executable, "-m", "agent_core.cli", "run", str(ROOT / "instance.yaml"),
+            "--settings", str(corpus.settings_file), "--backend", "langgraph",
+        ]
+        done = subprocess.run(
+            command, cwd=ROOT, env={**os.environ, "AGENT_CORE_LANGGRAPH_MODEL": MODEL_ID, **corpus.environment()},
+            input="".join(f"{s}\n" for s in sentences), capture_output=True, text=True, timeout=1800,
+        )
+        session_id = done.stdout.split("\n", 1)[0].removeprefix("session ")
+        where.mkdir(parents=True)
+        shutil.move(ROOT / "runs" / session_id, where / session_id)
+        (where / "stdout.txt").write_text(done.stdout)
+        (where / "stderr.txt").write_text(done.stderr)
+        state = json.loads((where / session_id / "session.json").read_text())
+        return Talked(done.returncode, done.stdout, done.stderr, state["transcript"])
+
+    return run_session

@@ -47,10 +47,13 @@ sequences:
     description: Bring one corpus up to date with its sources and open a pull request.
     start: repo/prepare-base
     inputs: {sources: all}
+    parameters:
+      sources: which sources to update, by id, or `all` for each source that is behind (the default)
     transitions:
       repo/prepare-base: {prepared: {link: refresh-prepared}, failed: end}
 
   refresh-prepared:
+    link-only: true
     description: The checks and steps of refresh that need the prepared repository.
     start: sources/check-upstream
     inputs: {sources: all}
@@ -77,6 +80,7 @@ sequences:
       repo/prepare-base: {prepared: {link: enrich-prepared}, failed: end}
 
   enrich-prepared:
+    link-only: true
     description: The checks and steps of enrich that need the prepared repository.
     start: sources/checkout
     checks:
@@ -95,6 +99,7 @@ sequences:
       repo/prepare-base: {prepared: {link: migrate-prepared}, failed: end}
 
   migrate-prepared:
+    link-only: true
     description: The checks and steps of migrate that need the prepared repository.
     start: sources/checkout
     checks:
@@ -126,10 +131,13 @@ sequences:
     description: Add a concept to one corpus's graph, with the entries that belong to it, and commit it.
     start: repo/prepare-base
     inputs: {work: add-concept}
+    parameters:
+      label: the concept's label, as a person would write it
     transitions:
       repo/prepare-base: {prepared: {link: add-concept-prepared}, failed: end}
 
   add-concept-prepared:
+    link-only: true
     description: The checks and steps of add-concept that need the prepared repository.
     start: graph/add-concept
     inputs: {work: add-concept}
@@ -144,10 +152,16 @@ sequences:
     description: Add relationships between one corpus's concepts, confirmed by the person, and commit them.
     start: repo/prepare-base
     inputs: {work: relate}
+    parameters:
+      from: the concept the relationship goes from, by id
+      to: the concept it goes to, by id
+      type: the relationship's type
+      evidence: an entry id that shows the link
     transitions:
       repo/prepare-base: {prepared: {link: relate-concepts-prepared}, failed: end}
 
   relate-concepts-prepared:
+    link-only: true
     description: The checks and steps of relate-concepts that need the prepared repository.
     start: graph/relate
     inputs: {work: relate}
@@ -161,10 +175,14 @@ sequences:
     description: Add entries for files of one corpus's sources on a topic the person names, scan them, and commit them.
     start: repo/prepare-base
     inputs: {work: enhance}
+    parameters:
+      topic: what to deepen, in the person's words
+      sources: which sources to search, by id, or `all`
     transitions:
       repo/prepare-base: {prepared: {link: enhance-prepared}, failed: end}
 
   enhance-prepared:
+    link-only: true
     description: The checks and steps of enhance that need the prepared repository.
     start: sources/checkout
     inputs: {work: enhance}
