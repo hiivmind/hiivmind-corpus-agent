@@ -137,6 +137,19 @@ Session `session-20261210T022126Z-324b39`: 14 min (02:21:29 to 02:35:12 UTC), st
 
 When the input closed, the session was saved, `waiting`, and the process exited 0.
 
+## Live session: a named pair, and the graph shown
+
+Run on 2026-12-10, after backlog 53 (sequence parameters, link-only sequences, shown outputs), with `hiivmind-agent-core` at `10d5fbc` and this repository at `3c9c45b`, both `develop`. The model, the corpus and the command were as in the session above.
+
+Session `session-20261210T121515Z-1ca5dc`: status `ok`, 23 model calls. Two requests:
+1. "relate sql-interface to io-operations as see-also; the evidence is polars:user-guide/io/database.md": routing entered `relate-concepts` with `from`, `to`, `type` and `evidence`.
+   - `repo/prepare-base` ran first, and the link reached `relate-concepts-prepared`.
+   - `graph/relate` was given the pair, asked nothing, and ended `related` after 2 model calls.
+   - `repo/publish` committed `7b32215` on `automated/corpus-refresh-polars-relate-2026-12-10`, which adds `sql-interface → io-operations` (see-also, origin `manual`, with the evidence).
+2. "show me the concept graph": `show-graph`. The person was told the report: 19 concepts, 25 relationships, and when the graph was made. It is the graph on `main`, to which `repo/publish` returns; the relationship of the first request is on its branch.
+
+The model session tests (`tests/model/test_authoring_sessions.py`) passed the same day on the same model: 4 passed in 6 min 53 s.
+
 ## v0 runs
 
 Run on 2026-11-15 (local time; the run records' UTC times are 2026-11-14). Two passes: the first, 13:13 to 13:20 UTC, with commit `0ecf951`; the second, 13:33 to 13:40 UTC, after `b53deb0`, which made `apply_scan` keep the layout of `index.yaml`. Nothing was pushed and no pull request was opened.
