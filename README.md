@@ -92,6 +92,29 @@ printf 'all\n' | hatch run session update-sources --settings config/polars.yaml 
 
 Session `session-20261207T055728Z-18abbb`: 2 min (05:57:35 to 05:59:35 UTC), status `ok`, exit 0. The node asked "Which sources should I update?", took `all`, ended `updated` after 18 model calls, and the session ended when its input closed. `runs/<id>/settings.json` holds the two files, made absolute, and the `CORPUS_PATH` param; `record.json`'s `settings_files` lists the same two. The source moved from `5075c53` to `bb50785`; the index went from 112 entries to 80: the 32 dropped are pages gone from `docs/source` upstream (the `polars-cloud` and `polars-on-premises` trees), and the pages still there were kept, stale where they changed. `config.yaml` came back with its keys in another order (`created_at`, `repo_owner`, `repo_name`) and its strings in double quotes. Nothing was committed or pushed.
 
+## Live session: the four authoring workflows in one session
+
+Run on 2026-12-10, with `hiivmind-agent-core` at `ad998ef` and this repository at `dd0e7b6`, both on `feat/runtime-phase-1`. That is agent-core's runtime phase 1: DBOS launched once per process, which fixed the crash of 2026-12-09, when a session failed on its next input after any sequence. The model was `openai:gpt-6-luna` on the account credential. The corpus was the scratch Polars corpus in `~/agent-core-scratch/auth/`, with `PUSH=false`.
+
+```bash
+FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed hatch run session --settings config/polars.yaml \
+  --settings ~/.config/agent-core/live.env \
+  --param CORPUS_PATH=$HOME/agent-core-scratch/auth/hiivmind-corpus-data/hiivmind-corpus-polars --param PUSH=false
+```
+
+Session `session-20261210T022126Z-324b39`: 14 min (02:21:29 to 02:35:12 UTC), status `ok`, 96 model calls in 20 node runs. Four requests, each routed to its sequence, each ended `done`, and the session heard the person after each:
+1. "show me the concept graph": `show-graph`, `graph/show` `shown`. The report went into the session's facts and was not shown (backlog 53).
+2. "add a concept called lazy-api …": `add-concept`.
+   - The node offered 15 entries; 9 were chosen and its description kept.
+   - `graph/add-concept` ended `added`, and `repo/publish` committed on `automated/corpus-refresh-polars-add-concept-2026-12-10`.
+3. "relate sql-interface to io-operations as see-also; the evidence is polars:user-guide/io/database.md": routing entered `relate-concepts-prepared` with no inputs, and `graph/relate` ended `nothing-to-relate` (backlog 53).
+4. "enhance the index with the upgrade guide for version 1": `enhance`.
+   - Five files without an entry were offered; `releases/upgrade/index.md` was chosen.
+   - The scans, `graph/assign-concepts` and `index/verify` ran, and the result was committed on `automated/corpus-refresh-polars-enhance-2026-12-10`.
+   - The node told its file list and then asked with the same list, so the person saw it twice.
+
+When the input closed, the session was saved, `waiting`, and the process exited 0.
+
 ## v0 runs
 
 Run on 2026-11-15 (local time; the run records' UTC times are 2026-11-14). Two passes: the first, 13:13 to 13:20 UTC, with commit `0ecf951`; the second, 13:33 to 13:40 UTC, after `b53deb0`, which made `apply_scan` keep the layout of `index.yaml`. Nothing was pushed and no pull request was opened.
