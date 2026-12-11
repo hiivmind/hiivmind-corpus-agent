@@ -66,23 +66,26 @@ class Ran:
 
 @pytest.fixture
 def run_job(request):
-    """`run_job(corpus, *, sequence="refresh", **params)`: the sequence, `agent-core job instance.yaml <sequence>`, with the
-    corpus's settings file and the LangGraph backend, once, in a subprocess whose `PATH` starts with the stand-in `gh`; each
-    `--param` as `KEY=value`."""
+    """`run_job(corpus, *, sequence="refresh", instance=<this instance>, inputs=None, **params)`: the sequence,
+    `agent-core job <instance.yaml> <sequence>`, with the corpus's settings file and the LangGraph backend, once, in a
+    subprocess whose `PATH` starts with the stand-in `gh`; each `--param` as `KEY=value`, each of `inputs` as `--input`."""
     name = re.sub(r"[^\w.-]", "_", request.node.name)
     where = ROOT / "runs" / "model-tests" / date.today().isoformat() / MODEL / name
     shutil.rmtree(where, ignore_errors=True)
     runs = itertools.count(1)
 
-    def run_job(corpus, *, sequence: str = "refresh", **params: str) -> Ran:
+    def run_job(corpus, *, sequence: str = "refresh", instance: Path = ROOT / "instance.yaml", inputs: dict | None = None,
+                **params: str) -> Ran:
         run_dir = where / f"run-{next(runs)}"
         run_dir.mkdir(parents=True)
         command = [
-            sys.executable, "-m", "agent_core.cli", "job", str(ROOT / "instance.yaml"), sequence,
+            sys.executable, "-m", "agent_core.cli", "job", str(instance), sequence,
             "--settings", str(corpus.settings_file), "--no-ask", "--backend", "langgraph", "--run-dir", str(run_dir),
         ]
         for key, value in params.items():
             command += ["--param", f"{key}={value}"]
+        for key, value in (inputs or {}).items():
+            command += ["--input", f"{key}={value}"]
         done = subprocess.run(
             command, cwd=ROOT, env={**os.environ, "AGENT_CORE_LANGGRAPH_MODEL": MODEL_ID, **corpus.environment()}, capture_output=True, text=True,
             stdin=subprocess.DEVNULL, timeout=1800,
