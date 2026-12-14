@@ -26,5 +26,5 @@ Corpus: {{settings.CORPUS_PATH}}.
 
 ## Steps
 
-1. CALL `migrate_index`. If it returns an error, EXIT `failed` with output `migrate_errors` set to a list holding the error as it reads.
+1. CALL `migrate_index`. IF the result of step 1 is an error: EXIT `failed` with output `migrate_errors` set to a list holding the error as it reads.
 2. EXIT `migrated`. Give no outputs: the call recorded them.

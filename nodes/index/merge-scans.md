@@ -25,11 +25,11 @@ Merges the metadata the `index/scan` runs wrote into `index.yaml`. The merge is 
 
 Corpus: {{settings.CORPUS_PATH}}.
 
-Keep a list `index_errors`, empty to begin with.
+Build up the output `index_errors` (empty to begin with).
 
 ## Steps
 
-1. CALL `merge_scans`, with no arguments. It returns `enriched` (the ids of the entries it updated) and `skipped` (each with `id` and `reason`). If it returns an error, EXIT `failed` with outputs `reason` set to the error and `index_errors` set to `merge_scans failed: <error>`, so that `publish` reports it.
+1. CALL `merge_scans`, with no arguments. It returns `enriched` (the ids of the entries it updated) and `skipped` (each with `id` and `reason`). IF the result of step 1 is an error: EXIT `failed` with outputs `reason` set to the error and `index_errors` set to `merge_scans failed: <error>`, so that `publish` reports it.
 2. EXIT `done` with outputs `enriched_ids` set to `enriched`, `skipped_entries` set to `skipped`, and `index_errors`.
 
 ## Errors

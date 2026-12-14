@@ -1,6 +1,6 @@
 ### Entry Metadata Generation
 
-For each documentation file, generate the entry metadata. Code fills in the other fields of the entry; make these six and no others:
+Generate the entry metadata of a documentation file. Code fills in the other fields of the entry; make these six and no others:
 
 1. **path**: the path exactly as it was given, not the full path.
 2. **title**: from the YAML frontmatter `title` field, or the first `# Heading`, or derived from the filename (hyphens and underscores become spaces, title case).
