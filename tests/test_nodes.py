@@ -133,9 +133,9 @@ async def test_update_sources_keeps_the_recipe_for_git_sources(corpus, instructi
 
 
 def test_update_sources_loops_over_sources_by_their_checkout_not_their_status():   # final review 1
-    """A source is `updated` only after `apply_source_update` (step 13), so Phase 3's loop cannot take "updated" as done."""
+    """A source is `updated` only after `apply_source_update` (step 13), so Phase 3's loop walks the todo list and marks an item done once checked out."""
     steps = {int(n): line for n, line in re.findall(r"(?m)^(\d+)\. (.*)$", (ROOT / "nodes" / "sources" / "update.md").read_text())}
-    assert "checked out" in steps[10] and "updated" not in steps[10]
+    assert "the todo list" in steps[10] and "updated" not in steps[10]
     assert "checked out" in steps[11] and "is now checked out" in (ROOT / "includes" / "sources" / "git.md").read_text()
     assert "checked out" in steps[12] and "updated" not in steps[12]
 

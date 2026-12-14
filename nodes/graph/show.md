@@ -18,5 +18,5 @@ Corpus: {{settings.CORPUS_PATH}}.
 
 ## Steps
 
-1. CALL `graph_overview`. If it returns an error, EXIT `failed` with output `reason` set to the error.
+1. CALL `graph_overview`. IF the result of `graph_overview` is an error: EXIT `failed` with output `reason` set to the error.
 2. EXIT `shown`. Give no outputs: the call recorded them.

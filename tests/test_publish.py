@@ -66,7 +66,7 @@ async def test_an_authoring_publish_names_its_branch_and_skips_superseding(corpu
     from tests.test_nodes import filled_procedure
     text = await filled_procedure(instructions, "repo/publish", {"work": "add-concept"})
     assert "- Work: add-concept" in text
-    assert 'If "Work" is given (it does not read "not given"), skip steps 4 and 5' in text
+    assert 'IF "Work" is given: skip steps 4 and 5' in text
     assert "-<work>-<today>`" in text and "`corpus: <work> <today>` when Work is given" in text
 
 

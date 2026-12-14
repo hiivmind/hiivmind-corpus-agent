@@ -15,8 +15,8 @@ A shell command's result has an exit code. A command went well when its exit cod
 
 ## Steps
 
-1. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. If it returns an error, EXIT `failed` with output `reason` set to the error.
+1. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. IF the result of step 1 is an error: EXIT `failed` with output `reason` set to the error.
 2. Look at the upstream of each source.
 {{include includes/sources/upstream-head.md}}
-3. CALL `corpus_status` with `observed`. If it returns an error, EXIT `failed` with output `reason` set to the error.
-4. If its `refresh_needed` is `true`, EXIT `behind`. Otherwise EXIT `current` with output `reason` "Already current.".
+3. CALL `corpus_status` with `observed`. IF the result of step 3 is an error: EXIT `failed` with output `reason` set to the error.
+4. IF `refresh_needed` in the result of step 3 is true: EXIT `behind`. OTHERWISE: EXIT `current` with output `reason` "Already current.".

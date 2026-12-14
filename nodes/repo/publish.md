@@ -43,7 +43,7 @@ Base branch: {{settings.BASE_BRANCH}}.
 Branch prefix: {{settings.BRANCH_PREFIX}}.
 Push: {{settings.PUSH}}.
 
-What the nodes before this one reported (each reads "not given" when that node did not report it):
+What the nodes before this one reported (each is not given when that node did not report it):
 - Sources: {{input.sources}}
 - Index changes: {{input.index_changes}}
 - Removed because their files are gone: {{input.removed_ids}}
@@ -71,11 +71,15 @@ Every `git` and `gh` command below is run with `timeout 120` before it, as writt
 ## Phase 1: Check
 Outputs: whether there is anything to publish.
 
-1. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} status --porcelain -- .`. If it prints nothing, the corpus has no change: EXIT `nothing-to-publish` with outputs `branch` null, `pr_url` null and `superseded_prs` empty.
-2. If "Push" is `False`, go to step 6. If "Work" is given (it does not read "not given"), skip steps 4 and 5 after step 3: authoring work supersedes no pull request, and its branch is not a refresh branch, so no refresh supersedes it.
-3. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} remote get-url --push origin`. When the URL it prints is a GitHub repository (`github.com/<owner>/<name>`, by https or ssh, with or without `.git`), and `<owner>/<name>` is not `{{settings.CORPUS_REPO}}` (compared without regard to case), EXIT `failed` with output `reason` set to "origin is <owner>/<name> but CORPUS_REPO is {{settings.CORPUS_REPO}}: nothing was pushed". A URL that is a path or another host is not checked.
+1. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} status --porcelain -- .`. IF the result of step 1: output is empty: the corpus has no change; EXIT `nothing-to-publish` with outputs `branch` null, `pr_url` null and `superseded_prs` empty.
+2. IF "Push" is `False`: go to step 6. IF "Work" is given: skip steps 4 and 5 after step 3, because authoring work supersedes no pull request, and its branch is not a refresh branch, so no refresh supersedes it.
+3. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} remote get-url --push origin`. DECIDE what the URL it prints is:
+   - a GitHub repository (`github.com/<owner>/<name>`, by https or ssh, with or without `.git`) whose `<owner>/<name>` is not `{{settings.CORPUS_REPO}}` (compared without regard to case) → EXIT `failed` with output `reason` set to "origin is <owner>/<name> but CORPUS_REPO is {{settings.CORPUS_REPO}}: nothing was pushed".
+   - a GitHub repository whose `<owner>/<name>` is `{{settings.CORPUS_REPO}}` → go on.
+   - a path or another host → go on; it is not checked.
+   When it fits none, go on.
 4. Find the earlier refresh branches this one supersedes. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} for-each-ref --format='%(refname:short)' refs/remotes/origin/`. Take each name `origin/{{settings.BRANCH_PREFIX}}-<rest>` whose `<rest>` is a date `YYYY-MM-DD`, alone or followed by `-<number>`; a longer prefix, as `{{settings.BRANCH_PREFIX}}ing-…`, is another prefix.
-5. For each branch of step 4, without `origin/`, CALL `shell__run` with the command `timeout 120 gh pr list --repo {{settings.CORPUS_REPO}} --head <branch> --state open --json number,createdAt`. Keep the `number` of each pull request it lists: those are the superseded pull requests.
+5. FOR EACH branch IN the branches of step 4, without `origin/`: CALL `shell__run` with the command `timeout 120 gh pr list --repo {{settings.CORPUS_REPO}} --head <branch> --state open --json number,createdAt`. Keep the `number` of each pull request it lists: those are the superseded pull requests.
 
 ## Phase 2: Branch and commit
 Outputs: `branch`.
@@ -84,9 +88,12 @@ Outputs: `branch`.
 7. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin`. The branch is `{{settings.BRANCH_PREFIX}}-<today>`, or, when "Work" is given, `{{settings.BRANCH_PREFIX}}-<work>-<today>` with the work as "Work" names it; when that name, or `origin/` and that name, is in the list, add `-2`, then `-3` and so on, the first that is not.
 8. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} checkout -b <branch>`.
 9. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} add -A -- .`, which stages the corpus directory only.
-10. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} rev-parse --show-prefix`; it prints the corpus directory relative to the repository's root (nothing when the corpus is the root). Then CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} diff --cached --name-only`. If a path it prints does not start with that prefix, EXIT `failed` with output `reason` set to "staged outside {{settings.CORPUS_PATH}}, nothing was committed: <the paths>".
+10. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} rev-parse --show-prefix`; it prints the corpus directory relative to the repository's root (nothing when the corpus is the root). Then CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} diff --cached --name-only`. DECIDE whether every path it prints starts with that prefix:
+    - a path does not → EXIT `failed` with output `reason` set to "staged outside {{settings.CORPUS_PATH}}, nothing was committed: <the paths>".
+    - every path does → go on.
+    When it fits none, go on.
 11. CALL `stale_entries`: the ids still stale, for "Needs attention".
-12. Write the message. Its first line is the title, which names the work from what the nodes reported, the first rule that holds: `corpus: <work> <today>` when Work is given (it does not read "not given"); `corpus: migrate <today>` when Migrated is given; `corpus: refresh <today>` when Sources is given; otherwise `corpus: enrich <today>`. Then an empty line; then the body, in Markdown, in these sections, each list showing at most 50 items and then a line `- and <n> more`:
+12. Write the message. Its first line is the title, which names the work from what the nodes reported, the first rule that holds: `corpus: <work> <today>` when Work is given; `corpus: migrate <today>` when Migrated is given; `corpus: refresh <today>` when Sources is given; otherwise `corpus: enrich <today>`. Then an empty line; then the body, in Markdown, in these sections, each list showing at most 50 items and then a line `- and <n> more`:
     - `## Graph`, only when Graph changes is given: `- Concepts added:` and their ids, `- Relationships added:` each as `<from> <type> <to>`, each line left out when it has none; then `- Issues the graph has:` and each of Graph issues as `<severity> <rule>: <detail>`, or `- The graph has no issues`.
     - `## Migration`, only when Migrated is given: `- Migrated: <migrated> entries (<strategy>)`, then `- Skipped: <n>` with each entry skipped in the migration and its reason.
     - `## Sources`: one line for each source, `- <Updated|Current|Failed|Skipped as manual>: `<id>` (<type>)`, and for an updated source `: <old_sha> -> <new_sha>, <files_changed> files changed`, for a failed or skipped one `: <error>`; `- none looked at` when there is none.
@@ -97,16 +104,19 @@ Outputs: `branch`.
     - `## Errors`: every error of every node, each on its own line, with the name of the node; leave the section out when there is none.
     - `## Needs attention`: "Entries still marked stale:" and the ids of step 11; leave the section out when there is none.
 
-    A value that reads "not given" is written as "not given". CALL `shell__run` with the command `mktemp`; it prints a file name. CALL `files__write_file` with that path and the message.
+    A value that is not given is written as "not given". CALL `shell__run` with the command `mktemp`; it prints a file name. CALL `files__write_file` with that path and the message.
 13. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} commit -q -F <the message file>`.
-14. If "Push" is `False`, CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} checkout {{settings.BASE_BRANCH}}`, and EXIT `committed` with outputs `branch`, `pr_url` null and `superseded_prs` empty. Nothing is pushed, no pull request is opened and none is closed.
+14. IF "Push" is `False`: CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} checkout {{settings.BASE_BRANCH}}`, and EXIT `committed` with outputs `branch`, `pr_url` null and `superseded_prs` empty. Nothing is pushed, no pull request is opened and none is closed.
 
 ## Phase 3: Push and open the pull request
 Outputs: `pr_url`, `superseded_prs`.
 
 15. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} push -u origin <branch>`.
-16. Write the body alone, the message of step 12 without its title and the empty line after it, to a second file the same way: CALL `shell__run` with `mktemp`, then `files__write_file`. CALL `shell__run` with the command `timeout 120 gh pr create --repo {{settings.CORPUS_REPO}} --base {{settings.BASE_BRANCH}} --head <branch> --title "<the title>" --body-file <the body file>`, the title of step 12 written out. The last word it prints is the pull request's URL, `pr_url`. If it prints none, EXIT `failed` with output `reason` set to "gh pr create printed no pull request URL; the branch <branch> is pushed".
-17. For each superseded pull request of step 5, in order, CALL `shell__run` with the command `timeout 120 gh pr close <number> --repo {{settings.CORPUS_REPO}} --comment "Superseded by <pr_url> (regenerated from current upstream)." --delete-branch`. If it fails, EXIT `failed` with output `reason` set to what it printed, then "; the new pull request is <pr_url>; pull requests already closed: " and the numbers closed so far, or "none".
+16. Write the body alone, the message of step 12 without its title and the empty line after it, to a second file the same way: CALL `shell__run` with `mktemp`, then `files__write_file`. CALL `shell__run` with the command `timeout 120 gh pr create --repo {{settings.CORPUS_REPO}} --base {{settings.BASE_BRANCH}} --head <branch> --title "<the title>" --body-file <the body file>`, the title of step 12 written out. DECIDE whether it printed a pull request URL, the last word it prints:
+    - a URL → that is `pr_url`.
+    - none → EXIT `failed` with output `reason` set to "gh pr create printed no pull request URL; the branch <branch> is pushed".
+    When it fits none, EXIT `failed` as for none.
+17. FOR EACH pull request IN the superseded pull requests of step 5, in order: CALL `shell__run` with the command `timeout 120 gh pr close <number> --repo {{settings.CORPUS_REPO}} --comment "Superseded by <pr_url> (regenerated from current upstream)." --delete-branch`. IF the result of that call: exit code is 0: go on. OTHERWISE: EXIT `failed` with output `reason` set to what it printed, then "; the new pull request is <pr_url>; pull requests already closed: " and the numbers closed so far, or "none".
 18. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} checkout {{settings.BASE_BRANCH}}`.
 19. EXIT `published` with outputs `branch`, `pr_url` and `superseded_prs`, the numbers of step 17.
 

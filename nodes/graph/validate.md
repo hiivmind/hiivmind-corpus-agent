@@ -26,5 +26,5 @@ Corpus: {{settings.CORPUS_PATH}}.
 
 ## Steps
 
-1. CALL `validate_graph`. If it returns an error, EXIT `failed` with output `reason` set to the error.
-2. If its `valid` is `true`, EXIT `valid`; otherwise EXIT `invalid`. Give no outputs: the call recorded them.
+1. CALL `validate_graph`. IF the result of `validate_graph` is an error: EXIT `failed` with output `reason` set to the error.
+2. IF the result of step 1: valid is true: EXIT `valid`. OTHERWISE: EXIT `invalid`. Give no outputs: the call recorded them.

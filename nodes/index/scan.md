@@ -33,9 +33,11 @@ Below, `<source>` is the batch's `source` and "the files" are its `files`, writt
 
 1. {{include includes/index/entry-metadata.md}}
    Scan every file of the batch, each one on its own.
-2. CALL `locate_files` with `source` `<source>` and `files` the files. It returns one item for each path: `path`, `file` (the full path of the file to read) and `url`. If it returns an error, EXIT `failed` with output `reason` set to the error.
-3. For each item, in order, CALL `files__read_text_file` with its `file`. An item whose `file` is null, or whose file cannot be read (the call returned an error), is left out of the entries: do not make one up and do not try it again.
-4. For each file read, make one entry with the six fields of "Entry Metadata Generation": `path`, `title`, `summary`, `tags`, `keywords`, `category`. `path` is exactly as it was given in the files, not the full path and not prefixed with the source id. Write no other field.
+2. CALL `locate_files` with `source` `<source>` and `files` the files. It returns one item for each path: `path`, `file` (the full path of the file to read) and `url`. IF the result of step 2 is an error: EXIT `failed` with output `reason` set to the error.
+3. FOR EACH `item` IN the result of step 2, in order: do a and b.
+   a. IF the item's `file` is null: leave it out of the entries, do not make one up, and go on to the next item. OTHERWISE: CALL `files__read_text_file` with its `file`.
+   b. IF the result of a is an error: leave the item out of the entries and do not try it again.
+4. FOR EACH `file` IN the files read in step 3: make one entry with the six fields of "Entry Metadata Generation": `path`, `title`, `summary`, `tags`, `keywords`, `category`. `path` is exactly as it was given in the files, not the full path and not prefixed with the source id. Write no other field.
 5. EXIT `done` with output `entries` set to the list of entries from step 4, in the order of the files. When no file could be read the list is empty.
 
 ## Errors

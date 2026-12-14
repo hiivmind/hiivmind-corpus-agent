@@ -10,6 +10,7 @@ outputs:
   skipped_paths: {type: array, items: {type: string}}
 exits: [added, nothing-found, declined, failed]
 allowed-tools: [shell__run, files__read_text_file, unindexed_files, corpus_apply]
+todo: true
 context: none
 ---
 # Enhance
@@ -25,22 +26,32 @@ A shell command's result has an exit code. A command went well when its exit cod
 ## Phase 1: What to look for
 Outputs: the topic, and the sources to search.
 
-1. If "Topic" reads "not given", ASK "What would you like more depth on?" and take the answer as the topic.
-2. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. If it returns an error, EXIT `failed` with output `reason` set to the error.
-3. The sources to search are the `git` sources of `config.yaml` that "Sources to search" names, or all of them when it is `all` or reads "not given". Other kinds of source are not searched. If none is left, EXIT `failed` with output `reason` set to "none of the sources to search is a git source". `searched` is their ids.
+1. IF "Topic" is not given: ASK "What would you like more depth on?" and take the answer as the topic.
+2. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. IF the result of step 2 is an error: EXIT `failed` with output `reason` set to the error.
+3. The sources to search are the `git` sources of `config.yaml`. IF "Sources to search" is not given or is `all`: take all of them. OTHERWISE: take those that "Sources to search" names. Other kinds of source are not searched. IF the sources to search is empty: EXIT `failed` with output `reason` set to "none of the sources to search is a git source". `searched` is their ids. TODO.set: one item for each source to search, its content the source's id.
 
 ## Phase 2: Find
 Outputs: the files without an entry, `skipped_paths`.
 
-4. For each source to search, its documents are under `{{settings.CORPUS_PATH}}/.source/<id>/<docs_root>`, or `{{settings.CORPUS_PATH}}/.source/<id>` when its `docs_root` is `.` or empty. CALL `shell__run` with the command `cd <that directory> && timeout 120 grep -ril --include='*.md' <terms> .`, where `<terms>` is one `-e '<term>'` for each of two to four words or phrases that say the topic. Each path it prints, without its leading `./`, is a path of that source. If the directory does not exist, add nothing for that source.
-5. For each source with paths, CALL `unindexed_files` with `source` its id and `paths` those paths. Keep its `new` as the files without an entry, and add each of its `skipped`, as `<id>:<path>`, to `skipped_paths`.
-6. If no source has a new file, EXIT `nothing-found` with outputs `added_ids` empty, `searched`, `skipped_paths`, and `reason` "Every file on '<topic>' is already in the index".
+4. FOR EACH `source` IN the todo list: do a to c.
+   a. TODO.update the source to `in_progress`. Its documents are under `{{settings.CORPUS_PATH}}/.source/<id>/<docs_root>`, or `{{settings.CORPUS_PATH}}/.source/<id>` when its `docs_root` is `.` or empty. CALL `shell__run` with the command `cd <that directory> && timeout 120 grep -ril --include='*.md' <terms> .`, where `<terms>` is one `-e '<term>'` for each of two to four words or phrases that say the topic. DECIDE what the result of the command shows:
+      - the directory does not exist → add nothing for that source: TODO.update the source to `skipped`, with the note "directory does not exist", and go on to the next source.
+      - it printed paths → each path, without its leading `./`, is a path of that source.
+      - it printed no path → TODO.update the source to `skipped`, with the note "no file on the topic", and go on to the next source.
+      If it fits none, treat it as printing no path.
+   b. CALL `unindexed_files` with `source` its id and `paths` those paths. Keep its `new` as the files without an entry of that source, and add each of its `skipped`, as `<id>:<path>`, to `skipped_paths`.
+   c. TODO.update the source to `done`, with a note giving the number of its new files.
+5. The files without an entry are the `new` files of all the sources, together.
+6. IF the files without an entry is empty: EXIT `nothing-found` with outputs `added_ids` empty, `searched`, `skipped_paths`, and `reason` "Every file on '<topic>' is already in the index".
 
 ## Phase 3: Agree and add
 Outputs: `added_ids`.
 
-7. ASK "These files on <topic> have no entry:", then one line for each new file, `<n>. <path>` (with `<id>:` before it when more than one source was searched), then "Which should I add?". The answer names them by number or path, says all, or says none. If it names none, EXIT `declined` with outputs `added_ids` empty, `searched`, `skipped_paths`, and `reason` "The person chose none of the files".
-8. CALL `corpus_apply` with `operations`: for each file chosen, in the order of the list, `{op: create, collection: index.entries, key: "<id>:<path>", values: {source: <id>, path: <path>}}`. If it returns `ok` false, EXIT `failed` with output `reason` set to its `reason`.
+7. ASK "These files on <topic> have no entry:", then one line for each new file, `<n>. <path>` (with `<id>:` before it when more than one source was searched), then "Which should I add?". DECIDE what the answer names:
+   - none of the files → EXIT `declined` with outputs `added_ids` empty, `searched`, `skipped_paths`, and `reason` "The person chose none of the files".
+   - some files, by number or path, or all of them → go on to step 8.
+   If it fits none, ASK again which files to add.
+8. CALL `corpus_apply` with `operations`: for each file chosen, in the order of the list, `{op: create, collection: index.entries, key: "<id>:<path>", values: {source: <id>, path: <path>}}`. IF the result of step 8: ok is false: EXIT `failed` with output `reason` set to its `reason`.
 9. EXIT `added` with outputs `added_ids` the keys created, `searched` and `skipped_paths`.
 
 ## Errors
