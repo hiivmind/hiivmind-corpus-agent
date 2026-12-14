@@ -16,18 +16,18 @@ Brings `index-embeddings.lance/` up to date with `index.yaml`, which embeds agai
 
 Corpus: {{settings.CORPUS_PATH}}.
 
-Keep a list `embed_errors`, empty to begin with. The outcome is `done` unless step 3 defers.
+Build up the output `embed_errors` (empty to begin with). The outcome is `done` unless step 3 defers.
 
 ## Steps
 
 1. Read the reference at the end of this node.
-2. CALL `embeddings_status`, which returns one of the four words of "Dependency Detection". If it returns `absent`, the corpus has no embeddings: set `embeddings` to `skipped` and go to step 5.
-3. CALL `stale_entries`. If the list it returns is not empty, set `embeddings` to `deferred`, embed nothing, and go to step 5; the outcome is `deferred`.
+2. CALL `embeddings_status`, which returns one of the four words of "Dependency Detection". IF the result of step 2 is `absent`: the corpus has no embeddings; set `embeddings` to `skipped` and go to step 5.
+3. CALL `stale_entries`. IF the result of step 3 is empty: go on. OTHERWISE: set `embeddings` to `deferred`, embed nothing, and go to step 5; the outcome is `deferred`.
 4. What `embeddings_status` returned in step 2:
-   - `ready`: CALL `embed`. If it returns `ok` true, set `embeddings` to `updated`; otherwise set it to `skipped` and add `embedding failed: <error>` to `embed_errors`, `<error>` being the `error` it returned.
+   - `ready`: CALL `embed`. IF the result of that call: `ok` is true: set `embeddings` to `updated`. OTHERWISE: set `embeddings` to `skipped` and add `embedding failed: <error>` to `embed_errors`, `<error>` being the `error` it returned.
    - `no-model`: set `embeddings` to `no-model`. Never download the model here.
    - `not-installed`: set `embeddings` to `not-installed`.
-5. CALL `embeddings_lag`. It returns a number, which is `embeddings_lag`, or null when there is no embeddings table. If it returns an error, `embeddings_lag` is null and `embedding lag not computed: <error>` is added to `embed_errors`.
+5. CALL `embeddings_lag`. IF the result of step 5 is an error: `embeddings_lag` is null and `embedding lag not computed: <error>` is added to `embed_errors`. OTHERWISE: the number it returns is `embeddings_lag`, or null when there is no embeddings table.
 6. EXIT with the outcome (`deferred` when step 3 deferred, otherwise `done`) and outputs `embeddings`, `embeddings_lag` and `embed_errors`.
 
 ## Errors
