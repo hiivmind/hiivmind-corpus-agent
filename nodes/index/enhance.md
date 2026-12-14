@@ -26,9 +26,9 @@ A shell command's result has an exit code. A command went well when its exit cod
 ## Phase 1: What to look for
 Outputs: the topic, and the sources to search.
 
-1. IF input `topic` is not given: ASK "What would you like more depth on?" and take the answer as the topic.
+1. IF "Topic" is not given: ASK "What would you like more depth on?" and take the answer as the topic.
 2. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. IF the result of step 2 is an error: EXIT `failed` with output `reason` set to the error.
-3. The sources to search are the `git` sources of `config.yaml`. IF input `sources` is not given or is `all`: take all of them. OTHERWISE: take those that input `sources` names. Other kinds of source are not searched. IF the sources to search is empty: EXIT `failed` with output `reason` set to "none of the sources to search is a git source". `searched` is their ids. TODO.set: one item for each source to search, its content the source's id.
+3. The sources to search are the `git` sources of `config.yaml`. IF "Sources to search" is not given or is `all`: take all of them. OTHERWISE: take those that "Sources to search" names. Other kinds of source are not searched. IF the sources to search is empty: EXIT `failed` with output `reason` set to "none of the sources to search is a git source". `searched` is their ids. TODO.set: one item for each source to search, its content the source's id.
 
 ## Phase 2: Find
 Outputs: the files without an entry, `skipped_paths`.

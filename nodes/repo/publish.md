@@ -72,7 +72,7 @@ Every `git` and `gh` command below is run with `timeout 120` before it, as writt
 Outputs: whether there is anything to publish.
 
 1. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} status --porcelain -- .`. IF the result of step 1: output is empty: the corpus has no change; EXIT `nothing-to-publish` with outputs `branch` null, `pr_url` null and `superseded_prs` empty.
-2. IF "Push" is `False`: go to step 6. IF input `work` is given: skip steps 4 and 5 after step 3, because authoring work supersedes no pull request, and its branch is not a refresh branch, so no refresh supersedes it.
+2. IF "Push" is `False`: go to step 6. IF "Work" is given: skip steps 4 and 5 after step 3, because authoring work supersedes no pull request, and its branch is not a refresh branch, so no refresh supersedes it.
 3. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} remote get-url --push origin`. DECIDE what the URL it prints is:
    - a GitHub repository (`github.com/<owner>/<name>`, by https or ssh, with or without `.git`) whose `<owner>/<name>` is not `{{settings.CORPUS_REPO}}` (compared without regard to case) → EXIT `failed` with output `reason` set to "origin is <owner>/<name> but CORPUS_REPO is {{settings.CORPUS_REPO}}: nothing was pushed".
    - a GitHub repository whose `<owner>/<name>` is `{{settings.CORPUS_REPO}}` → go on.
@@ -116,7 +116,7 @@ Outputs: `pr_url`, `superseded_prs`.
     - a URL → that is `pr_url`.
     - none → EXIT `failed` with output `reason` set to "gh pr create printed no pull request URL; the branch <branch> is pushed".
     When it fits none, EXIT `failed` as for none.
-17. FOR EACH pull request IN the superseded pull requests of step 5, in order: CALL `shell__run` with the command `timeout 120 gh pr close <number> --repo {{settings.CORPUS_REPO}} --comment "Superseded by <pr_url> (regenerated from current upstream)." --delete-branch`. IF the result of that call: exit code is above 0: EXIT `failed` with output `reason` set to what it printed, then "; the new pull request is <pr_url>; pull requests already closed: " and the numbers closed so far, or "none".
+17. FOR EACH pull request IN the superseded pull requests of step 5, in order: CALL `shell__run` with the command `timeout 120 gh pr close <number> --repo {{settings.CORPUS_REPO}} --comment "Superseded by <pr_url> (regenerated from current upstream)." --delete-branch`. IF the result of that call: exit code is 0: go on. OTHERWISE: EXIT `failed` with output `reason` set to what it printed, then "; the new pull request is <pr_url>; pull requests already closed: " and the numbers closed so far, or "none".
 18. CALL `shell__run` with the command `timeout 120 git -C {{settings.CORPUS_PATH}} checkout {{settings.BASE_BRANCH}}`.
 19. EXIT `published` with outputs `branch`, `pr_url` and `superseded_prs`, the numbers of step 17.
 

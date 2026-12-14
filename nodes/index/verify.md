@@ -28,7 +28,7 @@ Build up the outputs `verify_errors` (empty to begin with) and `verification` (w
 
 ## Steps
 
-1. IF input `enriched_ids` is not given: EXIT `done` with outputs `verification` and `verify_errors`. IF input `enriched_ids` is empty: do the same.
+1. IF "Entries" is not given: EXIT `done` with outputs `verification` and `verify_errors`. IF "Entries" is empty: do the same.
 2. Take the first ten target entries, the ids in "Entries" in their order, or all of them when there are fewer: the sample.
 3. CALL `verify_previews` with `entry_ids` set to the ids of the sample. IF the result of step 3 is an error: verification is best-effort, so add `verification not run: <error>` to `verify_errors` and EXIT `done` with outputs `verification` and `verify_errors`.
 4. It returned a list with one item for each entry: `entry_id`, `title`, `summary`, `source_path` and `content_preview`. An item whose `content_preview` is null cannot be judged: add `<entry_id>: no content preview` to `verify_errors` and leave it out. Set `sampled` to the number of items left. TODO.set: one item for each item left, its content the item's `entry_id`.

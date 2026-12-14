@@ -40,13 +40,13 @@ A shell command's result has an exit code. A command went well when its exit cod
 ## Phase 1: Validate
 Outputs: the sources to work on.
 
-1. IF input `sources` is not given: ASK "Which sources should I update?". When the person answers, STATE.set `sources` to the answer. Then DECIDE what the answer means:
+1. IF "Sources to update" is not given: ASK "Which sources should I update?". When the person answers, STATE.set `sources` to the answer. Then DECIDE what the answer means:
    - no source is to be updated → EXIT `declined` with output `reason` saying so.
    - sources are named, or `all` → go on.
    If it fits neither, go on.
 2. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/config.yaml`. IF the result of step 2 is an error: EXIT `failed` with output `reason` set to the error.
 3. IF `sources` in the result of step 2 is empty, or `config.yaml` has none: EXIT `failed` with output `reason` set to "config.yaml has no sources".
-4. Choose the sources to work on, from the sources of `config.yaml`. IF input `sources` is `all` (or the answer to step 1 is): take every source. OTHERWISE: take the ids it names, which are separated by commas or spaces. An id that is not a source of `config.yaml` is left out and `unknown source: <id>` is added to `update_errors`. IF the list of chosen sources is empty: EXIT `failed` with output `reason` set to "none of the sources named is in config.yaml".
+4. Choose the sources to work on, from the sources of `config.yaml`. IF "Sources to update" is `all` (or the answer to step 1 is): take every source. OTHERWISE: take the ids it names, which are separated by commas or spaces. An id that is not a source of `config.yaml` is left out and `unknown source: <id>` is added to `update_errors`. IF the list of chosen sources is empty: EXIT `failed` with output `reason` set to "none of the sources named is in config.yaml".
 
 ## Phase 2: Check freshness
 Outputs: the status of each source, and which sources are behind.
@@ -77,7 +77,7 @@ The working copy of a source is `<clone>` = `{{settings.CORPUS_PATH}}/.source/<i
 Outputs: `index_changes`, `removed_ids`.
 
 13. FOR EACH source IN the todo list, the items that are `done` (the sources checked out), in the order of `config.yaml`: do a and b. `<old_sha>` is the source's `last_commit_sha` in full, as `config.yaml` writes it; `<new_sha>` is the commit of step 11, in full. Write the file next to the clone, as the path says.
-    a. CALL `shell__run` with the command `git -C <clone> diff --name-status -z --no-renames <old_sha>..<new_sha> -- ':(literal)<docs_root>' > <clone>.changes`, `<docs_root>` being the source's `docs_root` and the path written out. When the source's `docs_root` is `.` or it has none, leave out ` -- ':(literal)<docs_root>'`. (`:(literal)` keeps a `docs_root` such as `src/app/[locale]` from being read as a glob.) IF the exit code of a is above 0: the source fails.
+    a. CALL `shell__run` with the command `git -C <clone> diff --name-status -z --no-renames <old_sha>..<new_sha> -- ':(literal)<docs_root>' > <clone>.changes`, `<docs_root>` being the source's `docs_root` and the path written out. When the source's `docs_root` is `.` or it has none, leave out ` -- ':(literal)<docs_root>'`. (`:(literal)` keeps a `docs_root` such as `src/app/[locale]` from being read as a glob.) IF the exit code of a is 0: go on. OTHERWISE: the source fails.
     b. CALL `apply_source_update` with `source` its `id`, `new_sha` its `<new_sha>` and `changes_file` the path `<clone>.changes`. It applies the changes to `index.yaml` and `graph.yaml`, records the new commit in `config.yaml`, adds to the totals and returns `files_changed`, `added`, `modified`, `removed`, `removed_ids`, `stale_entries`, `excluded` and `outside_docs_root`.
        IF the result of b is an error: the source fails with that error, as Phase 3 says; its entries stay as they were. OTHERWISE: its record is `status: updated` with `files_changed` from the result.
 
@@ -85,8 +85,8 @@ Outputs: `index_changes`, `removed_ids`.
 Outputs: the entries removed that the diff could not show.
 
 14. FOR EACH source IN the records whose status is `updated` or `current`, in the order of `config.yaml`: do a to c.
-    a. CALL `shell__run` with the command `git -C <clone> rev-parse HEAD`. IF the exit code of a is above 0, or the source has no clone: leave the source alone: go on to the next. OTHERWISE: the commit it printed is `<head>`, in full.
-    b. CALL `shell__run` with the command `git -C <clone> ls-tree -r -z --name-only HEAD -- ':(literal)<docs_root>' > <clone>.listing`, as in step 13, a: no pathspec when `docs_root` is `.` or none. IF the exit code of b is above 0: leave the source alone.
+    a. CALL `shell__run` with the command `git -C <clone> rev-parse HEAD`. IF the source has no clone: leave the source alone: go on to the next. IF the exit code of a is 0: the commit it printed is `<head>`, in full. OTHERWISE: leave the source alone: go on to the next.
+    b. CALL `shell__run` with the command `git -C <clone> ls-tree -r -z --name-only HEAD -- ':(literal)<docs_root>' > <clone>.listing`, as in step 13, a: no pathspec when `docs_root` is `.` or none. IF the exit code of b is 0: go on. OTHERWISE: leave the source alone.
     c. CALL `drop_missing` with `source` its `id`, `head` its `<head>` and `listing_file` the path `<clone>.listing`. It removes the entries whose files git says are gone from the source, and adds their ids to the totals. IF the result of c is an error: add `drop_missing failed: <error>` to `update_errors`.
 15. IF the status of any record is `updated`: EXIT `updated`. OTHERWISE: EXIT `current`. EXIT with `sources` and `update_errors` only: `sources` holds the records of the sources, in the order of `config.yaml`, with `error` only on a source that failed or was skipped. `index_changes`, `removed_ids` and `excluded_paths` are recorded by the tools; do not give them.
 

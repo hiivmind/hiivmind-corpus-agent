@@ -35,7 +35,7 @@ Label: {{input.label}}.
 ## Phase 1: The label
 Outputs: the concept's label and id.
 
-1. IF input `label` is not given: ASK "What is the concept called?" and take the answer as the label.
+1. IF "Label" is not given: ASK "What is the concept called?" and take the answer as the label.
 2. CALL `concept_id` with the label. It returns `id` and `exists`.
 3. IF the result of step 2: exists is true: ASK "The concept `<id>` exists already. Give another label, or say stop." Then DECIDE what the answer means:
    - stop → EXIT `declined` with output `reason` set to "the concept <id> exists already".

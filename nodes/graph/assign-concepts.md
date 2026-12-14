@@ -34,7 +34,7 @@ When these steps say "the zero result", it is the outputs `concepts_assigned` 0,
 ## Phase 1: Read the index and the graph
 Outputs: the target entries, and the concepts there are to assign.
 
-1. IF input `enriched_ids` is not given: EXIT `done` with the zero result. IF input `enriched_ids` is empty: EXIT `done` with the zero result.
+1. IF "Entries" is not given: EXIT `done` with the zero result. IF "Entries" is empty: EXIT `done` with the zero result.
 2. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/index.yaml`. IF the result of `files__read_text_file` is an error: add `index.yaml not read: <error>` to `concept_errors` and EXIT `failed` with outputs `reason` set to the error and `concept_errors`, so that `publish` reports it.
 3. The target entries are the entries of `index.yaml` whose `id` is one of the ids in "Entries", in the order of "Entries". An id that has no entry in the index is left out and `<id>: no entry in the index` is added to `concept_errors`. IF the list of target entries is empty: EXIT `done` with the zero result.
 4. CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/graph.yaml`. There is no concept to assign if any of these holds, and then EXIT `done` with the zero result: IF the result of `files__read_text_file` is an error; IF `concepts` of `graph.yaml` is not given; IF `concepts` of `graph.yaml` is empty. OTHERWISE: read the reference at the end of this node. The id of a concept is its key under `concepts`, and an entry belongs to a concept by having the id in its own `concepts` list.
