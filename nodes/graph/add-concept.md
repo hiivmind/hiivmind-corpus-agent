@@ -35,21 +35,27 @@ Label: {{input.label}}.
 ## Phase 1: The label
 Outputs: the concept's label and id.
 
-1. If "Label" reads "not given", ASK "What is the concept called?" and take the answer as the label.
+1. IF input `label` is not given: ASK "What is the concept called?" and take the answer as the label.
 2. CALL `concept_id` with the label. It returns `id` and `exists`.
-3. If `exists` is `true`, ASK "The concept `<id>` exists already. Give another label, or say stop." If the answer says to stop, EXIT `declined` with output `reason` set to "the concept <id> exists already". Otherwise take the answer as the label and go back to step 2. After three labels that all exist, EXIT `declined` with the same `reason` for the last one.
+3. IF the result of step 2: exists is true: ASK "The concept `<id>` exists already. Give another label, or say stop." Then DECIDE what the answer means:
+   - stop → EXIT `declined` with output `reason` set to "the concept <id> exists already".
+   - another label → take the answer as the label, then REPEAT steps 2-3 UNTIL the result of step 2: exists is false, AT MOST 3 times; then EXIT `declined` with the same `reason` for the last label.
+   If it fits neither, take the answer as the label.
 
 ## Phase 2: The members
 Outputs: the entries that belong to the concept.
 
-4. CALL `embeddings_status`. If it returns `ready`, CALL `search_entries` with the label as `query`; the candidates are the entries it returns, best first. Otherwise CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/index.yaml`, and choose the candidates yourself: the entries whose `title`, `summary`, `tags` or `keywords` are about the label, best first. Take at most 15.
+4. CALL `embeddings_status`. IF the result of `embeddings_status` is `ready`: CALL `search_entries` with the label as `query`; the candidates are the entries it returns, best first. OTHERWISE: CALL `files__read_text_file` with the path `{{settings.CORPUS_PATH}}/index.yaml`, and choose the candidates yourself: the entries whose `title`, `summary`, `tags` or `keywords` are about the label, best first. Take at most 15.
 5. ASK "These entries look like <label>:", then one line for each candidate, `<n>. <id> (<title>)`, then "Which belong?". The answer names them by number, by id, or says none. The members are the candidates it names, in the order of the list; with none, the concept has no members.
 
 ## Phase 3: Description and tags, then the write
 Outputs: `graph_changes`, `graph_issues`.
 
-6. Write a one-line description of the concept from the members' titles and summaries (or from the label when there are none), and propose at most four tags from the members' tags. ASK "I'd describe <label> as \"<description>\", with tags [<tags>]. Keep, or change?". If the answer changes them, use what it says.
-7. CALL `add_concept` with `label`, `description`, `tags` and `entry_ids` the ids of the members. If it returns `ok` false, EXIT `failed` with output `reason` set to its `reason`, and its `errors` after it when there are any.
+6. Write a one-line description of the concept from the members' titles and summaries (or from the label when there are none), and propose at most four tags from the members' tags. ASK "I'd describe <label> as \"<description>\", with tags [<tags>]. Keep, or change?". Then DECIDE what the answer means:
+   - change → use what it says.
+   - keep → go on with the description and tags as proposed.
+   If it fits neither, keep them as proposed.
+7. CALL `add_concept` with `label`, `description`, `tags` and `entry_ids` the ids of the members. IF the result of `add_concept`: ok is false: EXIT `failed` with output `reason` set to its `reason`, and its `errors` after it when there are any.
 8. EXIT `added`. Give no outputs: the call recorded them.
 
 ## Errors
