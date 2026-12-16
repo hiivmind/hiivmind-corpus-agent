@@ -193,7 +193,7 @@ def embed(settings) -> dict:
 
 
 def migrate_index(settings, state) -> dict:
-    """Migrate the v1 index (index.md, index-*.md) to index.yaml, every entry stale, and render it. Records migrated,
+    """Migrate the v1 index (index.md, and index-*.md or sections/*.md) to index.yaml, every entry stale, and render it. Records migrated,
     migrate_skipped, strategy and sections in the node's outputs. A refusal is an error that says why."""
     result = _open(settings).migration.migrate()
     return _recorded(state, {

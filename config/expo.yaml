@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-expo
+CORPUS_REPO: hiivmind/hiivmind-corpus-expo
+BRANCH_PREFIX: automated/corpus-refresh-expo
