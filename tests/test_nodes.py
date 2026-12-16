@@ -125,9 +125,10 @@ async def test_update_sources_keeps_the_recipe_for_git_sources(corpus, instructi
     """The steps for a git source keep the node's constraints in its words (the task's git constraints), the fragment's
     included."""
     text = await filled_procedure(instructions, "sources/update", {"sources": "all"})
-    assert "git clone --filter=blob:none --sparse --depth=50" in text and "/.source/" in text
+    assert "git clone --filter=blob:none --sparse --depth=1" in text and "/.source/" in text
     assert "sparse-checkout set --skip-checks '<docs_root>'" in text   # atproto's docs_root is `src/app/[locale]`
-    assert 0 < text.index("--shallow-since") < text.index("--unshallow")
+    assert 0 < text.index("fetch --depth=1 origin <base>") < text.index("fetch --depth=1 origin <target>")
+    assert "Never deepen the clone" in text
     assert "Never use the GitHub compare API" in text
     assert "is not handled by this instance yet" in text
 
@@ -190,19 +191,13 @@ def test_excluded_paths_is_a_declared_input_of_the_fragment_and_of_publish(insta
 async def test_update_sources_and_checkout_sources_include_the_git_fragment(corpus, instructions):
     for node, inputs in (("sources/update", {"sources": "all"}), ("sources/checkout", {})):
         text = await filled_procedure(instructions, node, inputs)
-        assert "git clone --filter=blob:none --sparse --depth=50" in text and "{{" not in text, node
-        assert "checkout -q -B <branch> <commit>" in text and "--unshallow" in text, node
+        assert "git clone --filter=blob:none --sparse --depth=1" in text and "{{" not in text, node
+        assert "checkout -q -B <branch> FETCH_HEAD" in text, node
 
 
 async def test_checkout_sources_checks_out_the_indexed_commit(corpus, run):
     result = await run("sources/checkout", {})
     assert result["outcome"] == "done" and result["outputs"]["checkouts"] == [{"id": "docs", "status": "checked-out"}]
-    assert corpus.git("-C", str(corpus.path / ".source" / "docs"), "rev-parse", "HEAD") == corpus.first_sha
-
-
-async def test_checkout_sources_checks_out_a_short_sha(corpus, run):                     # Review Focus 4: htmx's 749d5f2
-    corpus.set_last_sha(corpus.first_sha[:7])
-    assert (await run("sources/checkout", {}))["outcome"] == "done"
     assert corpus.git("-C", str(corpus.path / ".source" / "docs"), "rev-parse", "HEAD") == corpus.first_sha
 
 

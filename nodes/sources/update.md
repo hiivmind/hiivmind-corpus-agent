@@ -69,7 +69,7 @@ The working copy of a source is `<clone>` = `{{settings.CORPUS_PATH}}/.source/<i
 
 9. IF the list of sources that are behind (step 8) is empty: there is nothing to apply: go to step 14. OTHERWISE: TODO.set one item for each source that is behind, in the order of `config.yaml`.
 10. FOR EACH source IN the todo list: steps 11-12.
-11. TODO.update the source to `in_progress`. Update its working copy and check out the head of its branch: `<commit>` is `FETCH_HEAD`, what step c fetches. When the steps below end with the source checked out, the commit `rev-parse` printed (in full) is the source's new commit, `<new_sha>`; its record's `new_sha` is its first seven characters.
+11. TODO.update the source to `in_progress`. Update its working copy and check out the head of its branch: `<target>` is the source's `branch`, and `<base>` is its `last_commit_sha` as `config.yaml` writes it, the commit the diff of step 13 compares against. When the steps below end with the source checked out, the commit `rev-parse` printed (in full) is the source's new commit, `<new_sha>`; its record's `new_sha` is its first seven characters.
 {{include includes/sources/git.md}}
 12. The source is checked out: TODO.update it to `done`.
 
@@ -98,7 +98,7 @@ Outputs: the entries removed that the diff could not show.
 | A source that is not `git` (step 7) | The source is `skipped-manual`, as step 7 says. |
 | A source whose freshness is unknown (step 8) | The source is `failed` with its error; the other sources go on. |
 | A clone, fetch or checkout command fails (step 11) | That source is `failed` with the error; its entries stay as they were; the other sources go on. |
-| A deepen leaves the commit unresolved (step 11, d) | The source is `failed`; the other sources go on. |
+| The indexed commit is abbreviated or cannot be fetched (step 11, c) | The source is `failed` with the error; the other sources go on. |
 | The diff command fails, or `apply_source_update` returns an error (step 13) | That source is `failed` with the error; its entries stay as they were. |
 | `rev-parse` or `ls-tree` fails (step 14) | The source is left alone. |
 | `drop_missing` returns an error (step 14) | Add `drop_missing failed: <error>` to `update_errors`. |
