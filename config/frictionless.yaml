@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-frictionless
+CORPUS_REPO: hiivmind/hiivmind-corpus-frictionless
+BRANCH_PREFIX: automated/corpus-refresh-frictionless

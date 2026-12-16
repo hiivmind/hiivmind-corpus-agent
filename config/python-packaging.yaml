@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-python-packaging
+CORPUS_REPO: hiivmind/hiivmind-corpus-python-packaging
+BRANCH_PREFIX: automated/corpus-refresh-python-packaging

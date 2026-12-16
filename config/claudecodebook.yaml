@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-claudecodebook
+CORPUS_REPO: hiivmind/hiivmind-corpus-claudecodebook
+BRANCH_PREFIX: automated/corpus-refresh-claudecodebook

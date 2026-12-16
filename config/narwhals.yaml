@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-data/hiivmind-corpus-narwhals
+CORPUS_REPO: hiivmind/hiivmind-corpus-data
+BRANCH_PREFIX: automated/corpus-refresh-narwhals

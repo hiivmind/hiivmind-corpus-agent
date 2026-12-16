@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-obsidian
+CORPUS_REPO: hiivmind/hiivmind-corpus-obsidian
+BRANCH_PREFIX: automated/corpus-refresh-obsidian
