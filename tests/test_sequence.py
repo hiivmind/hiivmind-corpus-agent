@@ -313,7 +313,7 @@ async def test_a_source_that_cannot_be_checked_out_ends_the_run(corpus_v1_bullet
     r = await job("checkout_fails", sequence="migrate")
     assert r.end == "failed", r.summary
     assert names(r) == ["repo/prepare-base", "checks", "sources/checkout"] and r.record.end_state == "failed"
-    assert "cannot be resolved" in r.facts["checkout_errors"][0]
+    assert "could not be fetched" in r.facts["checkout_errors"][0]
     assert corpus_v1_bullets.git("status", "--porcelain") == "" and not (corpus_v1_bullets.path / "index.yaml").exists()
 
 
