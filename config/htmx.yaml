@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-htmx
+CORPUS_REPO: hiivmind/hiivmind-corpus-htmx
+BRANCH_PREFIX: automated/corpus-refresh-htmx
