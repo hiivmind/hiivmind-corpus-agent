@@ -1,0 +1,3 @@
+CORPUS_PATH: ../hiivmind-corpus-dbos
+CORPUS_REPO: hiivmind/hiivmind-corpus-dbos
+BRANCH_PREFIX: automated/corpus-refresh-dbos
