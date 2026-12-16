@@ -64,7 +64,7 @@ def test_freshness_keeps_only_the_write_time_check():
 
 def test_the_git_fragment_keeps_the_clone_recipe():
     text = _text("sources/git.md")
-    for kept in ("Sparse Checkout", "sparse-checkout set", "--skip-checks", "checkout -q -B <branch> <commit>"):
+    for kept in ("Sparse Checkout", "sparse-checkout set", "--skip-checks", "checkout -q -B <branch> FETCH_HEAD"):
         assert kept in text, kept
     assert "Get Clone SHA" not in text
 
