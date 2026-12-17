@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from pathlib import Path
 import yaml
 
 from deploy.issues import handle_issue, issue_body
+from deploy.tracing import Tracing, set_corpus
 
 SCHEDULE = Path("/etc/corpus-maintenance/schedule.yaml")
 STATE = Path("/state")
@@ -279,8 +281,8 @@ def corpus_fields(record: dict | None) -> dict:
 
 
 def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mapping[str, str], timeout: float,
-            timeout_text: str) -> bool:
-    """One corpus, from `corpus_started` to `corpus_ended`; whether it succeeded."""
+            timeout_text: str, traceparent: str | None) -> dict:
+    """One corpus, from `corpus_started` to `corpus_ended`; the fields of its `corpus_ended` line."""
     log.write("corpus_started", settings=name)
     started = time.monotonic()
     corpus = load_corpus(instance, name)
@@ -298,7 +300,8 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
         except (subprocess.CalledProcessError, OSError):
             verdict = Verdict(False, "clone failed", [])
         else:
-            outcome = run_job(instance, corpus, path, run_dir, timeout, environ)
+            job_env = {**environ, "TRACEPARENT": traceparent} if traceparent else environ
+            outcome = run_job(instance, corpus, path, run_dir, timeout, job_env)
             record = read_record(run_dir)
             verdict = judge(outcome, record, timeout_text)
     fields = corpus_fields(record)
@@ -311,14 +314,15 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
         )
         issue = handle_issue(repo=corpus.repo, settings=name, succeeded=verdict.succeeded, body=body,
                              run_id=run_id, env=environ, log=log)
-    log.write(
-        "corpus_ended", settings=name, result="succeeded" if verdict.succeeded else "failed",
-        exit=outcome.exit if outcome else None, end_state=fields["end_state"], run_id=fields["run_id"],
-        duration_ms=int((time.monotonic() - started) * 1000), model_calls=fields["model_calls"],
-        tokens_sent=fields["tokens_sent"], cache_read=fields["cache_read"], error_facts=verdict.error_facts,
-        pr_url=fields["pr_url"], issue=issue,
-    )
-    return verdict.succeeded
+    ended = {
+        "settings": name, "result": "succeeded" if verdict.succeeded else "failed",
+        "exit": outcome.exit if outcome else None, "end_state": fields["end_state"], "run_id": fields["run_id"],
+        "duration_ms": int((time.monotonic() - started) * 1000), "model_calls": fields["model_calls"],
+        "tokens_sent": fields["tokens_sent"], "cache_read": fields["cache_read"], "error_facts": verdict.error_facts,
+        "pr_url": fields["pr_url"], "issue": issue,
+    }
+    log.write("corpus_ended", **ended)
+    return ended
 
 
 def _preflight(environ: Mapping[str, str], schedule: Path) -> tuple[list[str], float, str]:
@@ -348,15 +352,24 @@ def main(*, schedule: Path = SCHEDULE, state: Path = STATE, instance: Path = INS
         except Refused as refused:
             log.write("pass_refused", reason=refused.reason)
             return 2
+        tracing = Tracing.start(environ, span_exporter)
         log.write("pass_started", corpora=corpora)
-        results = [
-            _corpus(name, log=log, state=state, instance=instance, environ=environ, timeout=timeout,
-                    timeout_text=timeout_text)
-            for name in corpora
-        ]
-        failed = results.count(False)
-        log.write("pass_ended", succeeded=len(results) - failed, failed=failed,
+        succeeded = failed = 0
+        with tracing.run(log.pass_id) if tracing else nullcontext() as pass_span:
+            for name in corpora:
+                with tracing.corpus(name) if tracing else nullcontext() as span:
+                    ended = _corpus(name, log=log, state=state, instance=instance, environ=environ, timeout=timeout,
+                                    timeout_text=timeout_text, traceparent=tracing.traceparent() if tracing else None)
+                    ok = ended["result"] == "succeeded"
+                    if span is not None:
+                        set_corpus(span, ended, ok)
+                succeeded, failed = succeeded + ok, failed + (not ok)
+            if pass_span is not None:
+                pass_span.set_attributes({"pass.succeeded": succeeded, "pass.failed": failed})
+        log.write("pass_ended", succeeded=succeeded, failed=failed,
                   duration_ms=int((time.monotonic() - started) * 1000))
+        if tracing and (error := tracing.finish()):
+            log.write("message", level="error", text=f"traces not exported: {error}")
         return 1 if failed else 0
 
 
