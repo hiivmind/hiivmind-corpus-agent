@@ -1,0 +1,21 @@
+# One scheduled corpus maintenance run, in the container (deploy/README.md). Started by corpus-maintenance.timer, or by
+# hand: systemctl --user start corpus-maintenance.service. Exit 1 (a corpus failed) and 2 (the run refused to start)
+# leave the unit failed; the run's JSON lines are in the journal: journalctl --user -u corpus-maintenance -o cat.
+[Unit]
+Description=Scheduled corpus maintenance (hiivmind-corpus-agent)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The image follows develop; a failed pull (offline) runs the image already here.
+ExecStartPre=-/usr/bin/docker pull --quiet ghcr.io/hiivmind/corpus-agent:develop
+ExecStart=/usr/bin/docker run --rm --name corpus-maintenance \
+  --user 1000:1000 --read-only \
+  --tmpfs /tmp --tmpfs /home/agent:uid=1000,gid=1000,mode=0700 \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -v corpus-maintenance-state:/state \
+  -v %h/.config/mountainash:/config/mountainash \
+  -v %h/.config/corpus-maintenance/schedule.yaml:/etc/corpus-maintenance/schedule.yaml:ro \
+  --env-file %h/.config/corpus-maintenance/env \
+  ghcr.io/hiivmind/corpus-agent:develop

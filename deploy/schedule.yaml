@@ -1,0 +1,21 @@
+# Which corpora a scheduled run refreshes, in order. `settings` names config/<settings>.yaml.
+# The sample: each deployment mounts its own copy at /etc/corpus-maintenance/schedule.yaml; changing it needs no rebuild.
+# A name may appear once; a file that is not a `corpora` list of {settings, enabled} is refused.
+corpora:
+  - {settings: claudecodebook,   enabled: true}
+  - {settings: htmx,             enabled: true}
+  - {settings: polars,           enabled: true}
+  - {settings: frictionless,     enabled: true}
+  - {settings: atproto,          enabled: false}
+  - {settings: better-auth,      enabled: false}
+  - {settings: dbos,             enabled: false}
+  - {settings: expo,             enabled: false}
+  - {settings: flyio,            enabled: false}
+  - {settings: obsidian,         enabled: false}
+  - {settings: python-packaging, enabled: false}
+  - {settings: ibis,             enabled: false}
+  - {settings: narwhals,         enabled: false}
+  - {settings: substrait,        enabled: false}
+  - {settings: datafusion,       enabled: false}
+  - {settings: dlt,              enabled: false}
+  - {settings: clickhouse,       enabled: false}   # off until clickhouse-main follows upstream's move of docs/en

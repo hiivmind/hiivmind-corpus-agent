@@ -10,7 +10,7 @@ bypass-selection = true
 [envs.default]
 installer = "uv"
 path = ".venv"
-features = ["openai"]
+features = ["openai", "deploy"]
 dependencies = ["pytest", "pytest-asyncio"]
 
 [envs.default.scripts]

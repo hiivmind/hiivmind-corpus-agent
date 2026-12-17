@@ -16,6 +16,7 @@ A corpus instance of [agent-core](https://github.com/hiivmind/hiivmind-agent-cor
 | `settings.py`, `config/*.yaml` | the settings class and one settings file per corpus, over `config/base.yaml` |
 | `POLICY.md` | the policy: no force push, no history rewrite |
 | `tests/` | tests through the facade, on the scripted backend |
+| `deploy/` | the scheduled runs: the runner, its image, the sample schedule and the systemd units ([deploy/README.md](deploy/README.md)) |
 
 `hiivmind-corpus-lib` and `hiivmind-agent-core` are checked out beside this repository; `pyproject.toml` takes both by path, so the environment cannot be built without them. They are installed editable: the instance runs whatever the two checkouts hold, on whichever branch they are, with no reinstall.
 
@@ -67,6 +68,10 @@ hatch run python -c "from fastembed import TextEmbedding; TextEmbedding(model_na
 ```
 
 The `embeddings/embed` node embeds index entries only. Chunk embeddings (`corpus.embeddings.embed_chunks`) wait for a node that searches chunks.
+
+## Scheduled runs
+
+A container refreshes the corpora a mounted schedule turns on, each Friday at 03:00 here (systemd user units), and wherever else a container can be scheduled. A failed corpus opens an issue in its repo; each run writes JSON lines, and a trace where an OpenTelemetry endpoint is set. The contract, the schedule and the setup are in [deploy/README.md](deploy/README.md).
 
 ## Tests
 
