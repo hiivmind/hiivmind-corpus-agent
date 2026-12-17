@@ -219,8 +219,7 @@ def test_bad_corpus_path_fails_without_a_job(pass_env, capfd):
 
 # --- the timeout (E12, MNT-10) -----------------------------------------------------------------------------------------
 
-def test_timeout_kills_the_job_and_its_detached_children(pass_env, capfd, monkeypatch):
-    monkeypatch.setattr(runner, "GRACE", 1.0)
+def test_timeout_kills_the_job_and_its_detached_children(pass_env, capfd):
     pass_env.environ["CORPUS_TIMEOUT"] = "2s"
     pass_env.corpus("a", detached=True, sleep=60)
     code, lines = run_pass(pass_env, capfd, ("a", True))
@@ -228,6 +227,36 @@ def test_timeout_kills_the_job_and_its_detached_children(pass_env, capfd, monkey
     assert (ended["exit"], ended["result"], code) == (None, "failed", 1)
     child = int((Path(pass_env.calls()[0]["run_dir"]) / "child.pid").read_text())
     assert not _alive(child)
+
+
+def test_timeout_kills_children_started_while_the_job_is_stopped(pass_env, capfd):
+    """A process that keeps starting detached children must not outrun the teardown: none of them survives."""
+    pass_env.environ["CORPUS_TIMEOUT"] = "2s"
+    pass_env.corpus("a", spawner=True, sleep=60)
+    code, lines = run_pass(pass_env, capfd, ("a", True))
+    run_dir = Path(pass_env.calls()[0]["run_dir"])
+    spawned = [int(p) for p in (run_dir / "spawned.pids").read_text().split()]
+    survivors = [p for p in [int((run_dir / "child.pid").read_text()), *spawned] if _alive(p)]
+    assert spawned
+    assert survivors == []
+    assert (_ended(lines)["a"]["result"], code) == ("failed", 1)
+
+
+def test_a_stuck_job_keeps_the_next_corpus_out_of_its_clone(pass_env, capfd, monkeypatch):
+    """A timed-out job whose processes outlive SIGKILL leaves its clone busy: no later job in that clone, another
+    clone's still runs."""
+    stop = runner._stop
+    monkeypatch.setattr(runner, "_stop", lambda proc: stop(proc) | {999_999_999})
+    pass_env.environ["CORPUS_TIMEOUT"] = "1s"
+    pass_env.corpus("polars", repo="test/hiivmind-corpus-data", corpus_dir="hiivmind-corpus-polars", sleep=60)
+    pass_env.corpus("ibis", repo="test/hiivmind-corpus-data", corpus_dir="hiivmind-corpus-ibis")
+    pass_env.corpus("other")
+    code, lines = run_pass(pass_env, capfd, ("polars", True), ("ibis", True), ("other", True))
+    ended = _ended(lines)
+    assert [c["settings"] for c in pass_env.calls()] == ["polars", "other"]
+    assert (ended["ibis"]["result"], ended["ibis"]["exit"], ended["other"]["result"]) == ("failed", None, "succeeded")
+    assert any("clone busy" in body for body in pass_env.gh_bodies())
+    assert code == 1
 
 
 # --- output (OBS-1) ------------------------------------------------------------------------------------------------------

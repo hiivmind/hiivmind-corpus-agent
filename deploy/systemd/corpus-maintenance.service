@@ -8,7 +8,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-EnvironmentFile=%h/.config/corpus-maintenance/env
 # The image follows develop; a failed pull (offline) runs the image already here.
 ExecStartPre=-/usr/bin/docker pull --quiet ghcr.io/hiivmind/corpus-agent:develop
 ExecStart=/usr/bin/docker run --rm --name corpus-maintenance \
@@ -18,10 +17,5 @@ ExecStart=/usr/bin/docker run --rm --name corpus-maintenance \
   -v corpus-maintenance-state:/state \
   -v %h/.config/mountainash:/config/mountainash \
   -v %h/.config/corpus-maintenance/schedule.yaml:/etc/corpus-maintenance/schedule.yaml:ro \
-  --env GH_TOKEN \
-  --env GIT_AUTHOR_NAME --env GIT_AUTHOR_EMAIL --env GIT_COMMITTER_NAME --env GIT_COMMITTER_EMAIL \
-  --env AGENT_CORE_LANGGRAPH_MODEL --env AGENT_CORE_LANGGRAPH_CREDENTIAL \
-  --env ANTHROPIC_API_KEY --env OPENAI_API_KEY \
-  --env CORPUS_TIMEOUT \
-  --env OTEL_EXPORTER_OTLP_ENDPOINT --env OTEL_EXPORTER_OTLP_HEADERS --env OTEL_SERVICE_NAME --env OTEL_RESOURCE_ATTRIBUTES \
+  --env-file %h/.config/corpus-maintenance/env \
   ghcr.io/hiivmind/corpus-agent:develop

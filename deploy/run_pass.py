@@ -28,8 +28,8 @@ from deploy.tracing import Tracing, set_corpus
 SCHEDULE = Path("/etc/corpus-maintenance/schedule.yaml")
 STATE = Path("/state")
 INSTANCE = Path(__file__).resolve().parent.parent
-GRACE = 30.0    # seconds a timed-out job and its descendants have between SIGTERM and SIGKILL
-REAP = 10.0     # seconds to wait, after SIGKILL, for every one of them to be gone
+FREEZE = 2.0    # seconds a process has to show as stopped after SIGSTOP
+REAP = 10.0     # seconds to wait, after SIGKILL, for a timed-out job's processes to be gone
 MALFORMED = "schedule: corpora must be a list of {settings, enabled}"
 _TIMEOUT = re.compile(r"([1-9][0-9]*)([smh])")
 _CORPUS_PATH = re.compile(r"\.\./([^/]+)(?:/([^/]+))?/?")
@@ -56,6 +56,7 @@ class Corpus:
 class Outcome:
     exit: int | None        # None: the job was killed at the timeout
     timed_out: bool
+    stuck: bool = False     # some of a timed-out job's processes outlived SIGKILL: its clone is busy
 
 
 @dataclass(frozen=True)
@@ -169,9 +170,9 @@ def _children() -> dict[int, list[int]]:
     return found
 
 
-def _descendants(pid: int) -> set[int]:
-    """Every process under `pid`, whatever its session: the tool servers start theirs in new ones."""
-    children, found, todo = _children(), set(), [pid]
+def _tree(roots: set[int]) -> set[int]:
+    """`roots` and every process under them, whatever its session: the tool servers start theirs in new ones."""
+    children, found, todo = _children(), set(roots), list(roots)
     while todo:
         for child in children.get(todo.pop(), ()):
             if child not in found:
@@ -180,39 +181,51 @@ def _descendants(pid: int) -> set[int]:
     return found
 
 
-def _alive(pid: int) -> bool:
+def _state(pid: int) -> str | None:
+    """The process's state letter (`R`, `S`, `T`, `Z`, …); None when it is gone."""
     try:
-        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0]
     except (OSError, IndexError):
-        return False
+        return None
 
 
-def _signal(pids: set[int], group: int, sig: int) -> None:
-    for send, target in ((os.killpg, group), *((os.kill, pid) for pid in pids)):
-        try:
-            send(target, sig)
-        except (ProcessLookupError, PermissionError):
-            pass
+def _alive(pid: int) -> bool:
+    return _state(pid) not in (None, "Z")
 
 
-def _wait_gone(proc: subprocess.Popen, pids: set[int], seconds: float) -> bool:
-    deadline = time.monotonic() + seconds
+def _send(pid: int, sig: int) -> None:
+    try:
+        os.kill(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _freeze(root: int) -> set[int]:
+    """Stop `root` and every process under it with SIGSTOP, walking again until no process is found that was not
+    stopped: a stopped process starts no other, so none escapes the kill that follows."""
+    stopped: set[int] = set()
+    while new := {pid for pid in _tree({root} | stopped) if _alive(pid)} - stopped:
+        for pid in new:
+            _send(pid, signal.SIGSTOP)
+        deadline = time.monotonic() + FREEZE
+        while any(_state(pid) not in (None, "Z", "T", "t") for pid in new) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        stopped |= new
+    return stopped
+
+
+def _stop(proc: subprocess.Popen) -> set[int]:
+    """Kill a timed-out job and every process under it, and wait until they are gone (MNT-10); the ones that are not."""
+    pids = _freeze(proc.pid)
+    for pid in pids:
+        _send(pid, signal.SIGKILL)
+    deadline = time.monotonic() + REAP
     while time.monotonic() < deadline:
         proc.poll()
         if not any(_alive(pid) for pid in pids):
-            return True
-        time.sleep(0.1)
-    return False
-
-
-def _stop(proc: subprocess.Popen) -> None:
-    """End a timed-out job and every process under it, and wait until they are gone (MNT-10)."""
-    pids = _descendants(proc.pid) | {proc.pid}
-    _signal(pids, proc.pid, signal.SIGTERM)
-    if not _wait_gone(proc, pids, GRACE):
-        _signal(pids, proc.pid, signal.SIGKILL)
-        _wait_gone(proc, pids, REAP)
-    proc.wait()
+            break
+        time.sleep(0.05)
+    return {pid for pid in pids if _alive(pid)}
 
 
 def run_job(instance: Path, corpus: Corpus, path: Path, run_dir: Path, timeout: float,
@@ -229,8 +242,7 @@ def run_job(instance: Path, corpus: Corpus, path: Path, run_dir: Path, timeout: 
         try:
             return Outcome(proc.wait(timeout=timeout), False)
         except subprocess.TimeoutExpired:
-            _stop(proc)
-            return Outcome(None, True)
+            return Outcome(None, True, stuck=bool(_stop(proc)))
 
 
 def read_record(run_dir: Path) -> dict | None:
@@ -281,7 +293,7 @@ def corpus_fields(record: dict | None) -> dict:
 
 
 def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mapping[str, str], timeout: float,
-            timeout_text: str, traceparent: str | None) -> dict:
+            timeout_text: str, traceparent: str | None, busy: set[str]) -> dict:
     """One corpus, from `corpus_started` to `corpus_ended`; the fields of its `corpus_ended` line."""
     log.write("corpus_started", settings=name)
     started = time.monotonic()
@@ -292,6 +304,8 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
         verdict = Verdict(False, "no settings file", [])
     elif corpus.repo_dir is None:
         verdict = Verdict(False, "bad CORPUS_PATH", [])
+    elif corpus.repo_dir in busy:   # cleaning a clone under a live git would break it
+        verdict = Verdict(False, "clone busy: a timed-out job's processes are still running in it", [])
     else:
         root = state / "corpora" / corpus.repo_dir
         try:
@@ -302,6 +316,8 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
         else:
             job_env = {**environ, "TRACEPARENT": traceparent} if traceparent else environ
             outcome = run_job(instance, corpus, path, run_dir, timeout, job_env)
+            if outcome.stuck:
+                busy.add(corpus.repo_dir)
             record = read_record(run_dir)
             verdict = judge(outcome, record, timeout_text)
     fields = corpus_fields(record)
@@ -355,11 +371,13 @@ def main(*, schedule: Path = SCHEDULE, state: Path = STATE, instance: Path = INS
         tracing = Tracing.start(environ, span_exporter)
         log.write("pass_started", corpora=corpora)
         succeeded = failed = 0
+        busy: set[str] = set()   # the clones a stuck job still holds
         with tracing.run(log.pass_id) if tracing else nullcontext() as pass_span:
             for name in corpora:
                 with tracing.corpus(name) if tracing else nullcontext() as span:
                     ended = _corpus(name, log=log, state=state, instance=instance, environ=environ, timeout=timeout,
-                                    timeout_text=timeout_text, traceparent=tracing.traceparent() if tracing else None)
+                                    timeout_text=timeout_text, traceparent=tracing.traceparent() if tracing else None,
+                                    busy=busy)
                     ok = ended["result"] == "succeeded"
                     if span is not None:
                         set_corpus(span, ended, ok)

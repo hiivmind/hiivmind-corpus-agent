@@ -94,7 +94,7 @@ With `CREDENTIAL=env`, mount nothing and give the provider's key instead.
 ```bash
 mkdir -p ~/.config/corpus-maintenance ~/.config/systemd/user
 cp deploy/schedule.yaml ~/.config/corpus-maintenance/schedule.yaml
-install -m 0600 /dev/null ~/.config/corpus-maintenance/env    # then fill it: the contract's variables, KEY=value
+install -m 0600 /dev/null ~/.config/corpus-maintenance/env    # then fill it: the contract's variables (below)
 cp deploy/systemd/corpus-maintenance.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
 loginctl show-user "$USER" -p Linger                           # Linger=no: the timer runs only while you are logged in
@@ -105,7 +105,7 @@ systemctl --user enable --now corpus-maintenance.timer         # then every Frid
 systemctl --user list-timers corpus-maintenance.timer
 ```
 
-The state lives in the `corpus-maintenance-state` volume. The service pulls `ghcr.io/hiivmind/corpus-agent:develop` before each run.
+The service hands `env` to the container whole (`docker run --env-file`), so any `OTEL_*` setting reaches the exporter. Docker reads it as `KEY=value` lines: no quotes (they would be part of the value), no `export`, `#` only at a line's start. The state lives in the `corpus-maintenance-state` volume. The service pulls `ghcr.io/hiivmind/corpus-agent:develop` before each run.
 
 ## Elsewhere
 

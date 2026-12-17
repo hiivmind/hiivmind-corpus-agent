@@ -40,6 +40,18 @@ if script.get("detached"):
         start_new_session=True,
     )
     (run_dir / "child.pid").write_text(str(child.pid))
+if script.get("spawner"):   # a detached child that, ignoring SIGTERM, keeps starting detached grandchildren
+    code = (
+        "import signal, subprocess, sys, time\\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\\n"
+        "while True:\\n"
+        "    p = subprocess.Popen([sys.executable, '-c', 'import signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)'], start_new_session=True)\\n"
+        "    open(sys.argv[1], 'a').write(str(p.pid) + chr(10))\\n"
+        "    time.sleep(0.05)\\n"
+    )
+    child = subprocess.Popen([sys.executable, "-c", code, str(run_dir / "spawned.pids")], start_new_session=True)
+    (run_dir / "child.pid").write_text(str(child.pid))
 if script.get("record_raw") is not None:
     (run_dir / "record.json").write_text(script["record_raw"])
 elif "record" not in script or script["record"] is not None:
