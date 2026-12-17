@@ -18,6 +18,7 @@ from agent_core.stores.file import FileStore
 
 from tests.corpus_fixture import Corpus, make_corpus
 from tests.helpers import ROOT, ScriptedPerson
+from tests.pass_fixture import pass_env  # noqa: F401  the scheduled runner's test bed
 
 INSTANCE_YAML = ROOT / "instance.yaml"
 Corpus.SCRIPTS = ROOT / "tests" / "scripts"

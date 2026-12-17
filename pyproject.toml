@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 openai = ["agent-core[openai]"]   # CREDENTIAL=account: a run on the signed-in ChatGPT plan
+deploy = ["opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-http"]   # the scheduled runner's traces (deploy/)
 
 [build-system]
 requires = ["hatchling"]

@@ -1,0 +1,353 @@
+"""The scheduled run: refresh each corpus the schedule turns on, one after another, and report each by a JSON line.
+
+Runs in the container as `python -m deploy.run_pass`, from the instance's directory. It is the host's work between jobs
+(P13): it cleans each corpus's clone on the state volume, runs `agent-core job … refresh` on it, and judges the corpus
+from the job's exit code and `record.json`. Spec: hiivmind-central's scheduled corpus maintenance design (backlog 60).
+
+Exit: 0 when every corpus succeeded, 1 when any failed, 2 when the run refused to start (MNT-8, MNT-11)."""
+
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import yaml
+
+SCHEDULE = Path("/etc/corpus-maintenance/schedule.yaml")
+STATE = Path("/state")
+INSTANCE = Path(__file__).resolve().parent.parent
+GRACE = 30.0    # seconds a timed-out job and its descendants have between SIGTERM and SIGKILL
+REAP = 10.0     # seconds to wait, after SIGKILL, for every one of them to be gone
+MALFORMED = "schedule: corpora must be a list of {settings, enabled}"
+_TIMEOUT = re.compile(r"([1-9][0-9]*)([smh])")
+_CORPUS_PATH = re.compile(r"\.\./([^/]+)(?:/([^/]+))?/?")
+
+
+class Refused(Exception):
+    """The run cannot start: `reason` is its `pass_refused` line's."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Corpus:
+    settings: str
+    repo: str
+    base_branch: str
+    repo_dir: str | None    # None: CORPUS_PATH is not ../<repo dir>[/<corpus dir>]
+    corpus_dir: str | None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    exit: int | None        # None: the job was killed at the timeout
+    timed_out: bool
+
+
+@dataclass(frozen=True)
+class Verdict:
+    succeeded: bool
+    how: str
+    error_facts: list[str]
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _stamp() -> str:
+    return _now().strftime("%Y%m%dT%H%M%SZ")
+
+
+class Log:
+    """The runner's stdout: one JSON object per line, each with `ts`, `event` and `pass_id` (OBS-1)."""
+
+    def __init__(self, pass_id: str):
+        self.pass_id = pass_id
+
+    def write(self, event: str, **fields) -> None:
+        ts = _now().isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        sys.stdout.write(json.dumps({"ts": ts, "event": event, "pass_id": self.pass_id, **fields}) + "\n")
+        sys.stdout.flush()
+
+
+def read_schedule(path: Path) -> list[tuple[str, bool]]:
+    """The schedule's `(settings, enabled)` entries, in file order. Refused when missing, malformed or repeating a name."""
+    if not path.is_file():
+        raise Refused(f"no schedule at {path}")
+    try:
+        data = yaml.safe_load(path.read_text())
+    except yaml.YAMLError:
+        raise Refused(MALFORMED) from None
+    corpora = data.get("corpora") if isinstance(data, dict) else None
+    if not isinstance(corpora, list) or not all(
+        isinstance(e, dict) and set(e) == {"settings", "enabled"}
+        and isinstance(e["settings"], str) and isinstance(e["enabled"], bool)
+        for e in corpora
+    ):
+        raise Refused(MALFORMED)
+    seen = set()
+    for entry in corpora:
+        if entry["settings"] in seen:
+            raise Refused(f"schedule: {entry['settings']} is listed twice")
+        seen.add(entry["settings"])
+    return [(e["settings"], e["enabled"]) for e in corpora]
+
+
+def parse_timeout(text: str) -> float:
+    """`CORPUS_TIMEOUT` in seconds: `<n>s`, `<n>m` or `<n>h`."""
+    found = _TIMEOUT.fullmatch(text)
+    if not found:
+        raise Refused("CORPUS_TIMEOUT must be like 2h, 90m or 600s")
+    return int(found[1]) * {"s": 1, "m": 60, "h": 3600}[found[2]]
+
+
+def load_corpus(instance: Path, settings: str) -> Corpus | None:
+    """The corpus `config/<settings>.yaml` names, over `config/base.yaml`; None when the file or its repo is missing."""
+    file = instance / "config" / f"{settings}.yaml"
+    if not file.is_file():
+        return None
+    merged = {**(yaml.safe_load((instance / "config" / "base.yaml").read_text()) or {}),
+              **(yaml.safe_load(file.read_text()) or {})}
+    if not isinstance(merged.get("CORPUS_REPO"), str):
+        return None
+    found = _CORPUS_PATH.fullmatch(str(merged.get("CORPUS_PATH", "")))
+    repo_dir, corpus_dir = (found[1], found[2]) if found and ".." not in found.groups() else (None, None)
+    return Corpus(settings, merged["CORPUS_REPO"], str(merged.get("BASE_BRANCH", "main")), repo_dir, corpus_dir)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout
+
+
+def ensure_clone(corpus: Corpus, root: Path, environ: Mapping[str, str]) -> Path:
+    """The corpus's directory in `root`, its repo's clone, cloned first when it is missing (MNT-3)."""
+    if not root.exists():
+        root.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run(["gh", "repo", "clone", corpus.repo, str(root)], env=dict(environ),
+                           capture_output=True, text=True, check=True)
+        except subprocess.CalledProcessError:
+            subprocess.run(["rm", "-rf", str(root)], check=False)   # a partial clone would pass for a clone next time
+            raise
+    return root / corpus.corpus_dir if corpus.corpus_dir else root
+
+
+def clean(root: Path, base_branch: str) -> None:
+    """The clone on its base branch, with no changes, no untracked files outside ignored paths and no git lock files
+    (MNT-4). Ignored paths stay: `.source` holds the upstream clones."""
+    for git_dir in (root / ".git", *root.glob(".source/*/.git"), *root.glob("*/.source/*/.git")):
+        if git_dir.is_dir():
+            for lock in git_dir.glob("*.lock"):
+                lock.unlink(missing_ok=True)
+    _git(root, "checkout", "-q", "-f", base_branch)
+    _git(root, "clean", "-q", "-fd")
+
+
+def _children() -> dict[int, list[int]]:
+    found: dict[int, list[int]] = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            ppid = int(stat.read_text().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        found.setdefault(ppid, []).append(int(stat.parent.name))
+    return found
+
+
+def _descendants(pid: int) -> set[int]:
+    """Every process under `pid`, whatever its session: the tool servers start theirs in new ones."""
+    children, found, todo = _children(), set(), [pid]
+    while todo:
+        for child in children.get(todo.pop(), ()):
+            if child not in found:
+                found.add(child)
+                todo.append(child)
+    return found
+
+
+def _alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def _signal(pids: set[int], group: int, sig: int) -> None:
+    for send, target in ((os.killpg, group), *((os.kill, pid) for pid in pids)):
+        try:
+            send(target, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def _wait_gone(proc: subprocess.Popen, pids: set[int], seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        proc.poll()
+        if not any(_alive(pid) for pid in pids):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """End a timed-out job and every process under it, and wait until they are gone (MNT-10)."""
+    pids = _descendants(proc.pid) | {proc.pid}
+    _signal(pids, proc.pid, signal.SIGTERM)
+    if not _wait_gone(proc, pids, GRACE):
+        _signal(pids, proc.pid, signal.SIGKILL)
+        _wait_gone(proc, pids, REAP)
+    proc.wait()
+
+
+def run_job(instance: Path, corpus: Corpus, path: Path, run_dir: Path, timeout: float,
+            env: Mapping[str, str]) -> Outcome:
+    """One corpus's `refresh`, its output in `output.log` in its run directory, killed at `timeout` (MNT-2)."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    command = [
+        "agent-core", "job", "instance.yaml", "refresh", "--settings", f"config/{corpus.settings}.yaml",
+        "--param", f"CORPUS_PATH={path}", "--param", "PUSH=true", "--no-ask", "--run-dir", str(run_dir),
+    ]
+    with open(run_dir / "output.log", "wb") as output:
+        proc = subprocess.Popen(command, cwd=instance, env=dict(env), stdin=subprocess.DEVNULL, stdout=output,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return Outcome(proc.wait(timeout=timeout), False)
+        except subprocess.TimeoutExpired:
+            _stop(proc)
+            return Outcome(None, True)
+
+
+def read_record(run_dir: Path) -> dict | None:
+    """The job's `record.json`; None when it is missing or not a JSON object."""
+    try:
+        record = json.loads((run_dir / "record.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def error_facts(record: dict | None) -> list[str]:
+    """The names of the record's non-empty `*_errors` and `*_failures` facts."""
+    facts = (record or {}).get("facts") or {}
+    return [name for name, value in facts.items() if name.endswith(("_errors", "_failures")) and value]
+
+
+def judge(outcome: Outcome, record: dict | None, timeout_text: str) -> Verdict:
+    """Succeeded only on exit 0, `end_state` done and no error fact (MNT-5)."""
+    errors = error_facts(record)
+    if outcome.timed_out:
+        return Verdict(False, f"timed out after {timeout_text}", errors)
+    if outcome.exit != 0:
+        return Verdict(False, f"exit {outcome.exit}", errors)
+    if record is None:
+        return Verdict(False, "no record", [])
+    return Verdict(record.get("end_state") == "done" and not errors, "exit 0", errors)
+
+
+def _total(values) -> int | None:
+    present = [v for v in values if isinstance(v, int)]
+    return sum(present) if present else None
+
+
+def corpus_fields(record: dict | None) -> dict:
+    """What `corpus_ended` takes from the record; null where the record has nothing."""
+    record = record or {}
+    notes = record.get("notes") or []
+    usage = [note.get("usage") or {} for note in notes]
+    return {
+        "end_state": record.get("end_state"),
+        "run_id": record.get("run_id"),
+        "model_calls": _total(note.get("model_calls") for note in notes),
+        "tokens_sent": _total(u.get("sent") for u in usage),
+        "cache_read": _total(u.get("cache_read") for u in usage),
+        "pr_url": (record.get("facts") or {}).get("pr_url"),
+    }
+
+
+def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mapping[str, str], timeout: float,
+            timeout_text: str) -> bool:
+    """One corpus, from `corpus_started` to `corpus_ended`; whether it succeeded."""
+    log.write("corpus_started", settings=name)
+    started = time.monotonic()
+    corpus = load_corpus(instance, name)
+    outcome = record = None
+    if corpus is None:
+        verdict = Verdict(False, "no settings file", [])
+    elif corpus.repo_dir is None:
+        verdict = Verdict(False, "bad CORPUS_PATH", [])
+    else:
+        run_dir = state / "runs" / f"refresh-{name}-{_stamp()}"
+        root = state / "corpora" / corpus.repo_dir
+        try:
+            path = ensure_clone(corpus, root, environ)
+            clean(root, corpus.base_branch)
+        except (subprocess.CalledProcessError, OSError):
+            verdict = Verdict(False, "clone failed", [])
+        else:
+            outcome = run_job(instance, corpus, path, run_dir, timeout, environ)
+            record = read_record(run_dir)
+            verdict = judge(outcome, record, timeout_text)
+    fields = corpus_fields(record)
+    log.write(
+        "corpus_ended", settings=name, result="succeeded" if verdict.succeeded else "failed",
+        exit=outcome.exit if outcome else None, end_state=fields["end_state"], run_id=fields["run_id"],
+        duration_ms=int((time.monotonic() - started) * 1000), model_calls=fields["model_calls"],
+        tokens_sent=fields["tokens_sent"], cache_read=fields["cache_read"], error_facts=verdict.error_facts,
+        pr_url=fields["pr_url"], issue="none",
+    )
+    return verdict.succeeded
+
+
+def _preflight(environ: Mapping[str, str], schedule: Path) -> tuple[list[str], float, str]:
+    if not environ.get("GH_TOKEN"):
+        raise Refused("GH_TOKEN is not set")
+    entries = read_schedule(schedule)
+    timeout_text = environ.get("CORPUS_TIMEOUT", "2h")
+    timeout = parse_timeout(timeout_text)
+    setup = subprocess.run(["gh", "auth", "setup-git"], env=dict(environ), capture_output=True, text=True)
+    if setup.returncode:
+        raise Refused(f"gh auth setup-git failed: {(setup.stderr.strip().splitlines() or [''])[0]}")
+    return [name for name, enabled in entries if enabled], timeout, timeout_text
+
+
+def main(*, schedule: Path = SCHEDULE, state: Path = STATE, instance: Path = INSTANCE,
+         environ: Mapping[str, str] = os.environ, span_exporter=None) -> int:
+    started = time.monotonic()
+    log = Log(f"pass-{_stamp()}")
+    lock_path = state / "pass.lock"
+    with open(lock_path, "a") as lock:   # held until main returns; released by the kernel if the runner dies
+        try:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Refused(f"another run holds {lock_path}") from None
+            corpora, timeout, timeout_text = _preflight(environ, schedule)
+        except Refused as refused:
+            log.write("pass_refused", reason=refused.reason)
+            return 2
+        log.write("pass_started", corpora=corpora)
+        results = [
+            _corpus(name, log=log, state=state, instance=instance, environ=environ, timeout=timeout,
+                    timeout_text=timeout_text)
+            for name in corpora
+        ]
+        failed = results.count(False)
+        log.write("pass_ended", succeeded=len(results) - failed, failed=failed,
+                  duration_ms=int((time.monotonic() - started) * 1000))
+        return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
