@@ -21,6 +21,8 @@ from pathlib import Path
 
 import yaml
 
+from deploy.issues import handle_issue, issue_body
+
 SCHEDULE = Path("/etc/corpus-maintenance/schedule.yaml")
 STATE = Path("/state")
 INSTANCE = Path(__file__).resolve().parent.parent
@@ -283,12 +285,12 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
     started = time.monotonic()
     corpus = load_corpus(instance, name)
     outcome = record = None
+    run_dir = state / "runs" / f"refresh-{name}-{_stamp()}"
     if corpus is None:
         verdict = Verdict(False, "no settings file", [])
     elif corpus.repo_dir is None:
         verdict = Verdict(False, "bad CORPUS_PATH", [])
     else:
-        run_dir = state / "runs" / f"refresh-{name}-{_stamp()}"
         root = state / "corpora" / corpus.repo_dir
         try:
             path = ensure_clone(corpus, root, environ)
@@ -300,12 +302,21 @@ def _corpus(name: str, *, log: Log, state: Path, instance: Path, environ: Mappin
             record = read_record(run_dir)
             verdict = judge(outcome, record, timeout_text)
     fields = corpus_fields(record)
+    issue = "none"
+    if corpus is not None:   # a missing settings file names no repo to open an issue in (E6)
+        run_id = fields["run_id"] or (run_dir.name if outcome else None)   # a job that left no record still ran
+        body = "" if verdict.succeeded else issue_body(
+            settings=name, run_id=run_id, pass_id=log.pass_id, how=verdict.how, record=record,
+            error_facts=verdict.error_facts, output_log=run_dir / "output.log",
+        )
+        issue = handle_issue(repo=corpus.repo, settings=name, succeeded=verdict.succeeded, body=body,
+                             run_id=run_id, env=environ, log=log)
     log.write(
         "corpus_ended", settings=name, result="succeeded" if verdict.succeeded else "failed",
         exit=outcome.exit if outcome else None, end_state=fields["end_state"], run_id=fields["run_id"],
         duration_ms=int((time.monotonic() - started) * 1000), model_calls=fields["model_calls"],
         tokens_sent=fields["tokens_sent"], cache_read=fields["cache_read"], error_facts=verdict.error_facts,
-        pr_url=fields["pr_url"], issue="none",
+        pr_url=fields["pr_url"], issue=issue,
     )
     return verdict.succeeded
 

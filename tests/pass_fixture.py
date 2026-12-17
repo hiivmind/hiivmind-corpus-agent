@@ -54,9 +54,19 @@ import json, os, subprocess, sys
 args = sys.argv[1:]
 with open(os.environ["GH_STANDIN_LOG"], "a") as log:
     log.write(json.dumps(args) + "\\n")
+if "--body-file" in args:
+    with open(os.environ["GH_STANDIN_LOG"] + ".bodies", "a") as bodies:
+        bodies.write(json.dumps({{"args": args, "body": sys.stdin.read()}}) + "\\n")
+if " ".join(args[:2]) == os.environ.get("GH_STANDIN_FAIL"):
+    print("boom", file=sys.stderr)
+    sys.exit(1)
 if args[:2] == ["repo", "clone"]:
     repos = json.loads(os.environ.get("GH_STANDIN_REPOS", "{{}}"))
     sys.exit(subprocess.run(["git", "clone", "-q", repos[args[2]], args[3]]).returncode)
+if args[:2] == ["issue", "list"]:
+    print(os.environ.get("GH_STANDIN_ISSUES", "[]"))
+elif args[:2] == ["issue", "create"]:
+    print("https://github.com/test/issues/1")
 """
 
 
@@ -85,6 +95,7 @@ class PassEnv:
     environ: dict[str, str]
     script: dict = field(default_factory=dict)
     repos: dict = field(default_factory=dict)
+    issues: list = field(default_factory=list)   # the open issues `gh issue list` gives: {number, title}
 
     def corpus(self, name: str, *, repo: str | None = None, corpus_dir: str | None = None, path: str | None = None,
                **job) -> None:
@@ -141,11 +152,17 @@ class PassEnv:
         log = Path(self.environ["GH_STANDIN_LOG"])
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
+    def gh_bodies(self) -> list[str]:
+        """Each body the runner gave `gh` on stdin (`--body-file -`), oldest first."""
+        log = Path(self.environ["GH_STANDIN_LOG"] + ".bodies")
+        return [json.loads(line)["body"] for line in log.read_text().splitlines()] if log.exists() else []
+
     def run(self, capfd, **main_kwargs) -> tuple[int, list[dict]]:
         """Run the runner; its exit code, and every line on file descriptor 1, each parsed as JSON."""
         from deploy import run_pass
 
-        environ = {**self.environ, "PASS_STANDIN": json.dumps(self.script), "GH_STANDIN_REPOS": json.dumps(self.repos)}
+        environ = {**self.environ, "PASS_STANDIN": json.dumps(self.script), "GH_STANDIN_REPOS": json.dumps(self.repos),
+                   "GH_STANDIN_ISSUES": json.dumps(self.issues)}
         capfd.readouterr()
         code = run_pass.main(schedule=self.schedule, state=self.state, instance=self.instance, environ=environ,
                              **main_kwargs)
